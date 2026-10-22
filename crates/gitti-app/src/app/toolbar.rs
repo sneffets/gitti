@@ -12,7 +12,7 @@ use super::{GittiApp, short};
 use crate::probe::ProbeExt as _;
 use crate::shortcuts as tips;
 use crate::theme::PaletteExt as _;
-use crate::{Fetch, FetchFrom, Pull, PullFrom, PullWith, Push, PushTo};
+use crate::{Fetch, FetchFrom, OpenRemoteInBrowser, Pull, PullFrom, PullWith, Push, PushTo};
 
 impl GittiApp {
     /// The remote commands with a choice (menu bar, palette).
@@ -21,6 +21,9 @@ impl GittiApp {
             .on_action(cx.listener(|this, _: &PullFrom, w, cx| this.open_pull_step(w, cx)))
             .on_action(cx.listener(|this, _: &PullWith, w, cx| this.open_pull_with_step(w, cx)))
             .on_action(cx.listener(|this, _: &FetchFrom, w, cx| this.open_fetch_step(w, cx)))
+            .on_action(cx.listener(|this, _: &OpenRemoteInBrowser, w, cx| {
+                this.open_remote_page_step(w, cx)
+            }))
     }
 
     pub(super) fn render_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {

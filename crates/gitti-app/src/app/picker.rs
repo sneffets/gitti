@@ -510,6 +510,10 @@ impl GittiApp {
             .act(&crate::Fetch),
             item("Fetch from…", "a remote", |t, w, cx| t.open_fetch_step(w, cx))
                 .act(&crate::FetchFrom),
+            item("Open Remote in Browser…", "a remote's web page", |t, w, cx| {
+                t.open_remote_page_step(w, cx)
+            })
+            .act(&crate::OpenRemoteInBrowser),
             item("Pull", k(&crate::Pull), |t, w, cx| {
                 t.git_op("Pull", w, cx, |r| r.pull_saved())
             })

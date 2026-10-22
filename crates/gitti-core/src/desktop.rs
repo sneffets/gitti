@@ -45,7 +45,20 @@ pub fn open_url(url: &str) -> Result<()> {
     if !crate::links::is_web_link(url) {
         bail!("not a web link: {url}");
     }
-    spawn(&url_argv(url), &std::env::temp_dir())
+    let argv = url_argv(url);
+    spawn_detached(&argv, &std::env::temp_dir()).map_err(|e| {
+        let program = &argv[0];
+        match e.kind() {
+            std::io::ErrorKind::NotFound if program == "xdg-open" => anyhow::anyhow!(
+                "`xdg-open` (it opens web links in the default browser) was not found: install \
+                 xdg-utils, or copy the address"
+            ),
+            std::io::ErrorKind::NotFound => {
+                anyhow::anyhow!("`{program}` (it opens web links) was not found; copy the address")
+            }
+            _ => anyhow::anyhow!("cannot start `{program}` to open the browser: {e}"),
+        }
+    })
 }
 
 /// The command [`open_url`] runs.

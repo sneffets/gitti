@@ -339,6 +339,34 @@ impl GittiApp {
         self.open_picker("Fetch from…", items, window, cx);
     }
 
+    /// "Open Remote in Browser…": each remote with its web page (greyed with the reason
+    /// where it has none: a local remote, an ssh server whose web address isn't known).
+    pub(super) fn open_remote_page_step(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.remotes.is_empty() {
+            self.set_error("No remote — add one first (Add Remote…)".into());
+            cx.notify();
+            return;
+        }
+        let (items, off): (Vec<_>, Vec<_>) = self
+            .remotes
+            .iter()
+            .map(|r| match gitti_core::web_page::of_remote(r) {
+                Ok(url) => {
+                    let page = url.clone();
+                    let item = super::picker::item(r.name.clone(), url, move |t, _, cx| {
+                        t.open_link(&page, cx)
+                    });
+                    (item, None)
+                }
+                Err(why) => (super::picker::item(r.name.clone(), why, |_, _, _| {}), Some(why)),
+            })
+            .unzip();
+        self.open_picker("Open which remote's web page?", items, window, cx);
+        if let Some(p) = self.picker.as_mut() {
+            p.set_disabled(off);
+        }
+    }
+
     /// The Push… dialog for `branch` (default: the current one). The choices are
     /// remembered per repository (not force).
     pub(super) fn push_dialog(

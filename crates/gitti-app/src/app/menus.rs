@@ -161,6 +161,15 @@ pub(super) fn copy_item(label: impl Into<SharedString>, text: String) -> Entry {
         .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())))
 }
 
+/// "Open in Browser" for a web page from `gitti_core::web_page`: greyed with the reason
+/// when there is none (a local remote, an ssh server whose web address isn't known).
+fn web_page_item(label: &str, page: Result<String, &'static str>, app: &AppHandle) -> Entry {
+    match page {
+        Ok(url) => item(label.to_string(), app, move |this, _, cx| this.open_link(&url, cx)),
+        Err(why) => item(why_label(label, Some(why)), app, |_, _, _| {}).disabled(true),
+    }
+}
+
 /// "Mark for Comparison" for the commit `target` points at (a ref's row).
 fn compare_item(app: &AppHandle, target: gitti_core::ObjectId) -> Entry {
     item("Mark for Comparison", app, move |this, _, cx| {
@@ -1000,7 +1009,13 @@ pub(super) fn ref_menu(
                     this.reset_remote_to_selected(name.clone(), w, cx)
                 })
             });
+            // Its page on the server (from the last refresh's remotes, no git).
+            let page = app
+                .upgrade()
+                .map(|a| gitti_core::web_page::remote_branch_page(&a.read(cx).remotes, &name))
+                .unwrap_or(Err(gitti_core::web_page::NO_REMOTE));
             super::subtrees::ref_items(menu, app, &name, Some(target), subtree_src, window, cx)
+            .item(web_page_item("Open Branch in Browser", page, app))
             .separator()
             .item(item(
                 format!("Delete {branch} on {remote}…"),
@@ -1150,6 +1165,7 @@ pub(super) fn remote_menu(
         })
     })
     .separator()
+    .item(web_page_item("Open in Browser", gitti_core::web_page::of_remote(remote), app))
     .item(copy_item("Copy URL", url.clone()))
     .item({
         let (name, url) = (name.clone(), url.clone());

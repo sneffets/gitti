@@ -243,6 +243,36 @@ impl App {
         self.modal = Some(Modal::picker("Fetch from…", items));
     }
 
+    /// Opens web page `url` (`gitti_core::web_page`, a link in git's output) in the
+    /// browser; a failure (no opener) goes to the status line.
+    pub(super) fn open_web_page(&mut self, url: &str) {
+        match gitti_core::desktop::open_url(url) {
+            Ok(()) => self.set_info(format!("Opened {url}")),
+            Err(e) => self.set_error(format!("Cannot open {url}: {e:#}")),
+        }
+    }
+
+    /// "Open Remote in Browser…": each remote with its web page (greyed with the reason
+    /// where it has none: a local remote, an ssh server whose web address isn't known).
+    pub fn remote_page_step(&mut self) {
+        if self.remotes.is_empty() {
+            self.set_error("No remote — add one first (Add Remote…)".into());
+            return;
+        }
+        let items = self
+            .remotes
+            .iter()
+            .map(|r| match gitti_core::web_page::of_remote(r) {
+                Ok(url) => {
+                    let page = url.clone();
+                    PickItem::new(r.name.clone(), url, move |app: &mut App| app.open_web_page(&page))
+                }
+                Err(why) => PickItem::new(r.name.clone(), "", |_: &mut App| {}).unavailable(why),
+            })
+            .collect();
+        self.modal = Some(Modal::picker("Open which remote's web page?", items));
+    }
+
     /// "Delete Branch…": a local branch other than the current one (merged only; git's
     /// refusal offers a force delete, as the branch menu does).
     fn delete_branch_picker(&mut self) {
@@ -345,6 +375,9 @@ impl App {
                 app.pull_with_menu()
             }),
             PickItem::new("Fetch from…", "a remote", |app: &mut App| app.fetch_step()),
+            PickItem::new("Open Remote in Browser…", "a remote's web page", |app: &mut App| {
+                app.remote_page_step()
+            }),
             PickItem::new(
                 "Reset Remote Branch to Selected Commit…",
                 "a push with lease; the local branch stays",

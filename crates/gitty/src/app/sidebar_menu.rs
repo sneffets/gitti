@@ -15,6 +15,15 @@ use super::{After, App};
 use crate::modal::{MenuItem, Modal, PickItem};
 use crate::sidebar::SideItem;
 
+/// "Open in Browser" for a web page from `gitti_core::web_page`: greyed with the reason
+/// when there is none (a local remote, an ssh server whose web address isn't known).
+fn web_page_item(label: &str, page: Result<String, &'static str>) -> MenuItem {
+    match page {
+        Ok(url) => MenuItem::new(label, move |app| app.open_web_page(&url)),
+        Err(why) => MenuItem::new(label, |_| {}).unless(Some(why)),
+    }
+}
+
 impl App {
     /// The menu of sidebar entry `item`.
     pub fn side_menu_items(&self, item: &SideItem) -> Vec<MenuItem> {
@@ -315,6 +324,8 @@ impl App {
             self.ref_target(RefKind::RemoteBranch, full),
             Some((remote.clone(), branch.clone())),
         ));
+        let page = gitti_core::web_page::remote_branch_page(&self.remotes, full);
+        v.push(web_page_item("Open Branch in Browser", page).key('o'));
         v.push(MenuItem::separator());
         let f = full.to_string();
         v.push(
@@ -445,6 +456,12 @@ impl App {
             app.run_op("Prune", true, After::Nothing, move |r| r.prune_remote(&n))
         }));
         v.push(MenuItem::separator());
+        let page = self
+            .remotes
+            .iter()
+            .find(|r| r.name == name)
+            .map_or(Err(gitti_core::web_page::NO_REMOTE), gitti_core::web_page::of_remote);
+        v.push(web_page_item("Open in Browser", page).key('o'));
         let u = url.clone();
         v.push(MenuItem::new("Copy URL", move |app| app.copy(u)).key('y'));
         let n = name.to_string();

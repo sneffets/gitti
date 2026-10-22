@@ -67,6 +67,7 @@ pub fn main() {
         ("pull_diverged", pull_diverged),
         ("push_refused_ways_out", push_refused_ways_out),
         ("sidebar_menus", sidebar_menus),
+        ("remote_web_pages", remote_web_pages),
         ("tag_message_and_show_tag", tag_message_and_show_tag),
         ("startup_timings", startup_timings),
         ("about_and_licences", about_and_licences),
@@ -141,6 +142,17 @@ pub fn main() {
             git(&d, &["stash", "-q"]);
             let wt = base().join("sidebar-wt");
             git(&d, &["worktree", "add", "-q", "-b", "wtbranch", wt.to_str().unwrap()]);
+        }
+        if name == "remote_web_pages" {
+            // An https remote on GitHub (with credentials) and an ssh one on an unknown
+            // server, each with a remote branch — written directly, no git.
+            append_config(
+                &d,
+                "[remote \"origin\"]\n\turl = https://jane:s3cret@github.com/team/app.git\n\
+                 [remote \"gitbox\"]\n\turl = gitbox:repos/app.git\n",
+            );
+            write_ref(&d, "refs/remotes/origin/feature/x", &ids[5]);
+            write_ref(&d, "refs/remotes/gitbox/main", &ids[5]);
         }
         if name == "go_to_ref_head_file" || name == "branch_commit_stash_menus" {
             write_ref(&d, "refs/heads/older", &ids[3]);
@@ -2122,6 +2134,60 @@ fn sidebar_menus(ui: &mut Ui) {
     if st.branch.as_deref() != Some("from-stash") || st.stashes != 0 {
         fail!(ui, "after Create Branch from Stash: branch {:?}, stashes {}", st.branch, st.stashes);
     }
+}
+
+/// A remote's web page (`gitti_core::web_page`): the remote's Open in Browser opens the
+/// https URL without its credentials (the test sandbox only reports it), a remote branch's
+/// Open Branch in Browser its GitHub tree page; on an ssh server whose web address isn't
+/// known both are greyed with the reason. Remote ▸ Open Remote in Browser… lists the
+/// remotes the same way. Opening runs no git (a right click selects the row's commit).
+fn remote_web_pages(ui: &mut Ui) {
+    let why = gitti_core::web_page::UNKNOWN_SERVER;
+    for (target, label) in [
+        ("side:remote:gitbox", "Open in Browser"),
+        ("side:ref-refs/remotes/gitbox/main", "Open Branch in Browser"),
+    ] {
+        testing::menu_entries();
+        ui.click_on(target, MouseButton::Right);
+        let entries = testing::menu_entries();
+        let want = (format!("{label} ({why})"), false);
+        if !entries.contains(&want) {
+            fail!(ui, "{target}: no greyed {want:?} in {entries:?}");
+        }
+        ui.quick("key:escape");
+    }
+    for (target, label, url) in [
+        ("side:remote:origin", "Open in Browser", "https://github.com/team/app"),
+        (
+            "side:ref-refs/remotes/origin/feature/x",
+            "Open Branch in Browser",
+            "https://github.com/team/app/tree/feature/x",
+        ),
+    ] {
+        ui.click_on(target, MouseButton::Right);
+        let n = ui.n_git();
+        ui.quick(&format!("menu:{label}"));
+        ui.no_git_since(n, label);
+        match status(ui) {
+            Some((t, false)) if t == format!("Opened {url}") => {}
+            other => fail!(ui, "{target} {label}: status {other:?}"),
+        }
+    }
+    let n = ui.n_git();
+    ui.quick("action:gitti::OpenRemoteInBrowser");
+    match state(ui).picker {
+        Some(p) if p.labels == ["gitbox", "origin"]
+            && p.disabled == [Some(why.to_string()), None]
+            && p.details.get(1).map(String::as_str) == Some("https://github.com/team/app") => {}
+        other => fail!(ui, "Open Remote in Browser…: picker {other:?}"),
+    }
+    ui.quick("pick:origin");
+    ui.quick("pickok");
+    match status(ui) {
+        Some((t, false)) if t == "Opened https://github.com/team/app" => {}
+        other => fail!(ui, "Open Remote in Browser… origin: status {other:?}"),
+    }
+    ui.no_git_since(n, "Open Remote in Browser…");
 }
 
 /// The menu bar's entry for `action` (`gitti::PopStash`) as shown now: (label, reason).

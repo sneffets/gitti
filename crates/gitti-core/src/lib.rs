@@ -120,6 +120,7 @@ pub mod third_party;
 pub mod tool_setup;
 pub mod version_file;
 pub mod watch;
+pub mod web_page;
 pub mod worktree;
 
 pub use gix::ObjectId;

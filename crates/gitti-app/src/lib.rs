@@ -1578,8 +1578,9 @@ actions!(gitti, [ToggleChangesTree, ToggleTreeStyle]);
 actions!(gitti, [RunCustomCommand, CustomCommands]);
 
 // Remote commands with a choice: the palette's second step (a remote, or the push options
-// dialog); handlers in `app/toolbar.rs`.
-actions!(gitti, [PushTo, PullFrom, PullWith, FetchFrom]);
+// dialog); handlers in `app/toolbar.rs`. Remote ▸ Open Remote in Browser…: a remote's web
+// page (`gitti_core::web_page`).
+actions!(gitti, [PushTo, PullFrom, PullWith, FetchFrom, OpenRemoteInBrowser]);
 
 // Repository ▸ paths this file system can't hold: the note, hide them (skip-worktree),
 // show them again; handlers in `app/fs_paths.rs`.
@@ -1944,6 +1945,7 @@ fn menu_bar() -> Vec<Menu> {
                 MenuItem::action("Push…", PushTo),
                 MenuItem::action("Reset Remote Branch to Selected Commit…", ResetRemoteBranch),
                 MenuItem::separator(),
+                MenuItem::action("Open Remote in Browser…", OpenRemoteInBrowser),
                 MenuItem::action("Add Remote…", AddRemote),
             ],
         ),

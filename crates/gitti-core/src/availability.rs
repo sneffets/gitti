@@ -327,7 +327,7 @@ pub fn why_not(action: &str, f: &RepoFacts) -> Option<&'static str> {
             check(f.stashes == 0, NO_STASHES)
         }
         // Remote.
-        "Fetch" | "FetchFrom" => check(f.remotes == 0, NO_REMOTES),
+        "Fetch" | "FetchFrom" | "OpenRemoteInBrowser" => check(f.remotes == 0, NO_REMOTES),
         "FetchFullHistory" | "FetchMoreHistory" => {
             check(!f.shallow, NOT_SHALLOW).or(check(f.remotes == 0, NO_REMOTES))
         }

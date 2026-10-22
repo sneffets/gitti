@@ -463,3 +463,53 @@ fn selected_remote_shows_its_url() {
     assert!(!out.contains("s3cret"), "{out}");
     assert_eq!(cmds(&out)[1], Vec::<String>::new(), "selecting remotes ran git: {out}");
 }
+
+/// A remote's web page (`gitti_core::web_page`): its menu's Open in Browser (o) opens the
+/// https URL without credentials (the test sandbox only reports it), a remote branch's
+/// Open Branch in Browser its GitHub tree page; on an ssh server whose web address isn't
+/// known both are greyed with the reason, and o says it. The palette's "Open Remote in
+/// Browser…" lists the remotes the same way. No git runs. Rows: BRANCHES, main,
+/// WORKTREES, the repository, REMOTES, gitbox, gitbox/main, origin, origin/feature/x.
+#[gitti_test::test]
+fn remote_and_branch_web_pages() {
+    let commits =
+        [Commit { branch: "main", from: None, merge: None, msg: "Base", files: &[("a.txt", "a\n")] }];
+    let dir = import_with(
+        &commits,
+        "reset refs/remotes/origin/feature/x\nfrom :1\n\nreset refs/remotes/gitbox/main\nfrom :1\n\n",
+    );
+    let d = dir.path();
+    add_config(
+        d,
+        "[remote \"origin\"]\n\turl = https://jane:s3cret@github.com/team/app.git\n\
+         [remote \"gitbox\"]\n\turl = gitbox:repos/app.git\n",
+    );
+    let open = "press:m;items;press:o;state;";
+    let out = gitty(
+        d,
+        &format!(
+            "press:backtab;press:g;{down5}wait;cmds;{open}press:j;{open}press:j;{open}press:j;{open}\
+             press:ctrl-p;{palette}key:enter;items;key:down;key:enter;state;cmds",
+            down5 = "press:j;".repeat(5),
+            palette = presses("open remote in browser"),
+        ),
+    );
+    let why = gitti_core::web_page::UNKNOWN_SERVER;
+    let off = |label: &str| format!("off: {label} ({why}) = {why}");
+    assert!(out.contains(&off("Open in Browser")), "gitbox: {out}");
+    assert!(out.contains(&off("Open Branch in Browser")), "gitbox/main: {out}");
+    let lists = item_lists(&out);
+    assert!(lists[2].contains(&"Open in Browser"), "origin: {out}");
+    assert!(lists[3].contains(&"Open Branch in Browser"), "origin/feature/x: {out}");
+    assert_eq!(lists[4], ["gitbox", "origin"], "palette step: {out}");
+    assert!(out.contains(&format!("off: gitbox = {why}")), "palette: gitbox greyed: {out}");
+    let st = states(&out);
+    let status = |s: &str| s.split("status=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("").to_string();
+    assert!(status(st[0]).starts_with(&format!("Open in Browser is not available: {why}")), "{out}");
+    assert!(status(st[1]).starts_with(&format!("Open Branch in Browser is not available: {why}")), "{out}");
+    assert_eq!(status(st[2]), "Opened https://github.com/team/app", "{out}");
+    assert_eq!(status(st[3]), "Opened https://github.com/team/app/tree/feature/x", "{out}");
+    assert_eq!(status(st[4]), "Opened https://github.com/team/app", "palette: {out}");
+    assert!(!out.contains("s3cret"), "{out}");
+    assert_no_git(&cmds(&out)[1..], "opening web pages", &out);
+}

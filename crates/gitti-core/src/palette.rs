@@ -229,6 +229,7 @@ pub const MENU_COMMANDS: &[MenuCommand] = &[
     both("Push", "Push"),
     both("PushTo", "Push…"),
     both("ResetRemoteBranch", "Reset Remote Branch to Selected Commit…"),
+    both("OpenRemoteInBrowser", "Open Remote in Browser…"),
     both("AddRemote", "Add Remote…"),
     // Navigate
     both("GoToCommit", "Go to Commit…"),
