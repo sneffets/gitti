@@ -51,6 +51,7 @@ pub mod lfs_fetch;
 pub mod lfs_health;
 pub mod lfs_track;
 pub mod lfs_unused;
+pub mod line_follow;
 pub mod links;
 pub mod local_changes;
 pub mod lock;
