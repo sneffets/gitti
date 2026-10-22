@@ -10,7 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 gitti-core.workspace = true
-gpui-kit = "0.7"
+gpui-kit = "0.8"
 anyhow = "1"
 async-channel = "2"
 serde = { version = "1", features = ["derive"] }
@@ -51,7 +51,7 @@ gitti-test.workspace = true
 # Workflow tests (`wf_*`): fixtures, "another program", expectations.
 gitti-workflow.workspace = true
 # Headless UI tests (`tests/ui`): TestAppContext + element observation.
-gpui-kit = { version = "0.7", features = ["test-support"] }
+gpui-kit = { version = "0.8", features = ["test-support"] }
 
 # RELEASE TESTS — slow / randomized; run only before a release, never in daily work or
 # per merge. Uncomment to compile; see release-tests/README.md.

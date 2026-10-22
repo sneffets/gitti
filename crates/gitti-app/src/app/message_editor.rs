@@ -1,12 +1,12 @@
 //! Height of the commit message editor: as many rows as the message has (soft-wrapped),
 //! at most `editor_max_rows` (`fit_commit_editor`).
 //!
-//! gpui-component's textarea grows by itself (`set_auto_grow`), but setting new limits
-//! resets its row count to the minimum and only recounts on the next edit or width
-//! change: a long message shrank to one row after every resize, font change or git log
-//! toggle and stayed there until typed into. So gitti counts the rows itself — with the
-//! line wrapper, font, size and wrap width the textarea uses — and fixes the editor at
-//! that count (`set_auto_grow(n, n)`) before it is laid out, in the same frame.
+//! gpui-component's textarea grows by itself (`set_auto_grow`), but it counts its rows
+//! while it lays out, after the commit box got its height (a frame late on a width or
+//! font change), and doesn't tell whether its text overflows (the wheel needs that). So
+//! gitti counts the rows itself — with the line wrapper, font, size and wrap width the
+//! textarea uses — and fixes the editor at that count (`set_auto_grow(n, n)`) before it
+//! is laid out, in the same frame.
 
 use std::cell::Cell;
 use std::hash::{Hash as _, Hasher as _};

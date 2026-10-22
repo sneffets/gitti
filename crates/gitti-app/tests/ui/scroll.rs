@@ -1094,7 +1094,9 @@ fn commit_message_long_scroll(ui: &mut Ui) {
         if h != Some(box_h) || find(&p, "commit-summary").is_some() {
             ui.fail(format!("{focus}: wheel over the editor changed the commit box: {box_h} → {h:?}"));
         }
-        ui.wheel("commit-editor", -1e5);
+        // Back to the top exactly: past the edge, the text would stretch and spring back
+        // over the next frames (gpui-kit's scroll bounce), off its scroll position.
+        ui.wheel("commit-editor", -y);
     }
     // Typing at the end (page down to it): the cursor stays inside the editor.
     ui.quick("focusmsg");

@@ -532,23 +532,14 @@ pub(crate) fn take_last_editor_menu() -> Option<(SpellTarget, Option<String>)> {
     LAST_EDITOR_MENU.with(|m| m.borrow_mut().take())
 }
 
-/// The `context_menu` builder of a checked editor. The input calls it while its own state
-/// is being updated, and reading that state then panics (in a native event handler: the
-/// app aborts) — so it returns an empty menu, which shows nothing, and builds and shows
-/// the real one ([`editor_menu`]) right after, at the mouse.
+/// The `context_menu` builder of a checked editor ([`editor_menu`]). The input calls it
+/// with its own state released, so the builder can read the cursor and selection.
 pub(super) fn editor_context_menu(
     target: SpellTarget,
     editor: SpellEditor,
     spell_check: bool,
 ) -> impl Fn(NativeMenu, &mut Window, &mut App) -> NativeMenu + 'static {
-    move |menu, window, cx| {
-        let editor = editor.clone();
-        window.defer(cx, move |window, cx| {
-            let position = window.mouse_position();
-            editor_menu(menu, target, &editor, spell_check, cx).show(position, window, cx);
-        });
-        NativeMenu::new()
-    }
+    move |menu, _, cx| editor_menu(menu, target, &editor, spell_check, cx)
 }
 
 /// A checked editor's right-click menu: for a misspelled word under the cursor its
