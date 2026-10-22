@@ -62,6 +62,7 @@ pub fn main() {
         ("stash_dialogs", stash_dialogs),
         ("open_recent", open_recent),
         ("open_this_version", open_this_version),
+        ("open_in_editor_follows_line", open_in_editor_follows_line),
         ("restore_and_containing", restore_and_containing),
         ("merge_unrelated_histories", merge_unrelated_histories),
         ("pull_diverged", pull_diverged),
@@ -87,6 +88,11 @@ pub fn main() {
         }
         if name == "fresh_repository_greys_what_needs_a_commit" {
             init_repo(&d);
+            return d;
+        }
+        if name == "open_in_editor_follows_line" {
+            let ids = follow_repo(&d);
+            IDS.with(|i| *i.borrow_mut() = ids);
             return d;
         }
         let ids = make_repo_ids(&d);
@@ -1745,6 +1751,55 @@ fn open_this_version(ui: &mut Ui) {
     std::thread::sleep(std::time::Duration::from_millis(50));
     if editor_lines() != before {
         ui.fail("an editor was started for the working directory".into());
+    }
+}
+
+/// `base` (a.txt: l1 … l20), `shown` (l10 → L10), `move` (a.txt renamed to b.txt with
+/// three lines on top); the working tree has one more line on top of b.txt (unstaged).
+/// History rows: 1 move, 2 shown, 3 base. Three git processes.
+fn follow_repo(d: &Path) -> Vec<String> {
+    init_repo(d);
+    let lines = |f: &dyn Fn(usize) -> String| -> String { (1..=20).map(|i| format!("{}\n", f(i))).collect() };
+    let base = lines(&|i| format!("l{i}"));
+    let shown = lines(&|i| if i == 10 { "L10".into() } else { format!("l{i}") });
+    let moved = format!("t1\nt2\nt3\n{shown}");
+    let mut s = Stream::new();
+    s.commit("refs/heads/main", "base", None, &[("a.txt", Some(&base))]);
+    s.commit("refs/heads/main", "shown", None, &[("a.txt", Some(&shown))]);
+    let head = s.commit("refs/heads/main", "move", None, &[("a.txt", None), ("b.txt", Some(&moved))]);
+    let ids = s.import(d);
+    read_tree(d, &ids[head]);
+    std::fs::write(d.join("b.txt"), format!("w1\n{moved}")).unwrap();
+    ids
+}
+
+/// Open in Editor on a line of an older commit follows it through the later history (a
+/// rename, lines added above) and the working tree's changes: the editor gets the current
+/// file at the line's number now, the status says where it came from. A line the commit
+/// removed opens at its replacement.
+fn open_in_editor_follows_line(ui: &mut Ui) {
+    let short = ids_of(ui)[2][..7].to_string();
+    ui.step("select:2");
+    for (row, says) in [("Added", "followed to the working tree)"), ("Removed", &format!("changed by {short} itself)") as &str)] {
+        let want = format!("line Commit a.txt {row}");
+        let Some(ix) = state(ui).rows.iter().position(|r| *r == want) else {
+            fail!(ui, "no {want} row: {:?}", state(ui).rows);
+            return;
+        };
+        ui.quick(&format!("lines:{ix}-{ix}"));
+        let before = editor_lines();
+        ui.quick("action:gitti::OpenInEditor");
+        let Some(line) = wait_editor_line(before) else {
+            fail!(ui, "no editor started for the {row} line: {:?}", status(ui));
+            return;
+        };
+        if !line.ends_with("b.txt 14") {
+            fail!(ui, "{row} line: the editor got {line}, expected b.txt at 14");
+        }
+        match status(ui) {
+            Some((s, false)) if s.starts_with(&format!("Opened b.txt:14 (line 10 of a.txt in {short}, ")) && s.ends_with(says) => {}
+            other => fail!(ui, "status after Open in Editor on the {row} line: {other:?}"),
+        }
     }
 }
 

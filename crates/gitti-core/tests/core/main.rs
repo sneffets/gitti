@@ -24,6 +24,7 @@ mod history_diffs;
 mod hostile_config;
 mod lfs;
 mod lfs_health;
+mod line_follow;
 mod linux_env;
 mod merge_preview;
 mod navigate;

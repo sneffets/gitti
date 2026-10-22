@@ -468,6 +468,65 @@ fn copy_with_y_and_open_in_editor_with_shift_o() {
     assert!(text.trim_end().ends_with("d.txt 3"), "{text}");
 }
 
+/// `base` (a.txt: l1 … l20), `shown` (l10 → L10), `move` (a.txt renamed to b.txt with
+/// three lines on top); the working tree has one more line on top of b.txt (unstaged).
+/// Rows: 0 working directory, 1 move, 2 shown, 3 base. Three git processes.
+fn follow_repo() -> tempfile::TempDir {
+    let lines = |f: &dyn Fn(usize) -> String| -> String { (1..=20).map(|i| format!("{}\n", f(i))).collect() };
+    let base = lines(&|i| format!("l{i}"));
+    let shown = lines(&|i| if i == 10 { "L10".into() } else { format!("l{i}") });
+    let moved = format!("t1\nt2\nt3\n{shown}");
+    let extra = format!(
+        "commit refs/heads/main\nmark :3\ncommitter Tester <t@example.com> 1700000120 +0000\ndata 5\nmove\n\
+         D a.txt\nM 100644 inline b.txt\ndata {}\n{moved}\n",
+        moved.len()
+    );
+    let dir = import_with(
+        &[
+            Commit { branch: "main", from: None, merge: None, msg: "base", files: &[("a.txt", &base)] },
+            Commit { branch: "main", from: None, merge: None, msg: "shown", files: &[("a.txt", &shown)] },
+        ],
+        &extra,
+    );
+    std::fs::write(dir.path().join("b.txt"), format!("w1\n{moved}")).unwrap();
+    dir
+}
+
+/// O on a line of an older commit follows it through the later history (a rename, lines
+/// added above) and the working tree's changes: the editor gets the current file at the
+/// line's number now; on the line the commit replaced, its replacement's.
+#[gitti_test::test]
+fn open_in_editor_follows_the_line_to_the_working_tree() {
+    let dir = follow_repo();
+    let d = dir.path();
+    let short = rev(d, "main~1")[..7].to_string();
+    let tools = tempfile::tempdir().unwrap();
+    let log = tools.path().join("editor.log");
+    let visual = fake_editor(tools.path(), &log);
+    let config = tempfile::tempdir().unwrap();
+    let out = gitty_env(
+        d,
+        config.path(),
+        "120x30",
+        &[("VISUAL", &visual), ("EDITOR", "")],
+        "press:j;press:j;key:enter;key:];key:n;press:j;press:j;press:j;press:j;press:j;key:O;state;press:k;key:O;state",
+    );
+    let st = states(&out);
+    let from = format!("Opened b.txt:14 (line 10 of a.txt in {short}, followed to the working tree");
+    assert!(st[0].contains(&format!("{from})")), "{out}");
+    assert!(st[1].contains(&format!("{from}; the line was changed by {short} itself)")), "{out}");
+    let mut text = String::new();
+    for _ in 0..50 {
+        text = std::fs::read_to_string(&log).unwrap_or_default();
+        if text.lines().count() >= 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines.len() == 2 && lines.iter().all(|l| l.ends_with("b.txt 14")), "{text}");
+}
+
 /// `A ← B ← C` (a.txt, a.txt changed, b.txt added), a terminal editor (named nvim) and
 /// the copies' folder: the repository, the editor, the folder, the tools' temp dir.
 #[cfg(unix)]
