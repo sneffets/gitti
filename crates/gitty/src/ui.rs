@@ -4270,6 +4270,7 @@ Diff / working directory
   space           select the change line under the cursor; on a file / folder row: mark
                   it — s / u / d and the menu (m) then act on the marked files, esc clears
   shift-↑ ↓  J K  extend the line selection
+  click           on a change line: select / unselect it; beside the lines: clear them
   ⏎               on a file / folder: fold / unfold; on a hunk or line: select the hunk
                   on a conflicted file: resolve menu (e = merge editor, ? there)
   s               stage the selected lines, the marked files — or the hunk / file / folder /

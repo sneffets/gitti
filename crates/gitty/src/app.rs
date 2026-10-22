@@ -3460,7 +3460,7 @@ impl App {
     /// Whether lines of section `src` can be selected: the working directory's (stage /
     /// unstage / discard) and a commit's or stash's (revert / apply in the working tree,
     /// `app/commit_lines.rs`) — not a comparison's or a conflict's.
-    fn selectable(&self, src: Src) -> bool {
+    pub(crate) fn selectable(&self, src: Src) -> bool {
         match src {
             Src::Unstaged | Src::Staged => true,
             Src::Commit => self.commit_origin().is_some(),
@@ -4543,7 +4543,6 @@ impl App {
         items.extend(self.worktree_palette_items());
         items.extend(self.menu_palette_items());
         items.extend(self.restore_contains_palette_items());
-        items.extend(self.commit_lines_palette_items());
         items.extend(self.prepared_palette_items());
         items.extend(self.commit_box_palette_items());
         if self.repo_state != RepoState::Clean || !self.working.conflicted.is_empty() {
@@ -4608,6 +4607,8 @@ impl App {
         items.extend(self.stash_palette_items());
         items.extend(self.file_marks_palette_items());
         items.extend(self.pick_several_palette_items());
+        // After Revert Selected Commit: "revert" finds the commit first.
+        items.extend(self.commit_lines_palette_items());
         items.extend(self.patch_palette_items());
         // Last: on an equal match the everyday commands come first ("merge").
         items.extend(self.subtree_palette_items());

@@ -295,6 +295,12 @@ pub struct GittiApp {
     expansion: Expansion,
     line_sel: Option<LineSel>,
     dragging: bool,
+    /// A plain click on the only selected line: deselects it on release unless the press
+    /// became a drag (lines or characters).
+    deselect_on_release: bool,
+    /// The diff list's press handler (bubble phase, after the rows'): a change line's row
+    /// took this press for the line selection; a plain press anywhere else clears it.
+    line_press: bool,
     /// Character selection in the detail panel (message + diff lines), for copying.
     text_sel: Option<crate::text_sel::TextSel>,
     text_dragging: bool,
@@ -720,6 +726,8 @@ impl GittiApp {
             expansion: Expansion::default(),
             line_sel: None,
             dragging: false,
+            deselect_on_release: false,
+            line_press: false,
             text_sel: None,
             text_dragging: false,
             drag_pos: None,
@@ -3091,10 +3099,14 @@ impl GittiApp {
     }
 
     fn on_focus_list(&mut self, _: &FocusCommitList, window: &mut Window, cx: &mut Context<Self>) {
-        // Esc in the diff: clears marked files first, then hides revealed unchanged lines
-        // ("Show Changes Only"), then ends compare mode (the focus stays).
+        // Esc in the diff: clears the line selection first, then marked files, then hides
+        // revealed unchanged lines ("Show Changes Only"), then ends compare mode (the focus
+        // stays).
         if self.diff_focus.is_focused(window)
-            && (self.clear_marks(cx) || self.esc_changes_only(cx) || self.end_compare(cx))
+            && (self.clear_line_sel(cx)
+                || self.clear_marks(cx)
+                || self.esc_changes_only(cx)
+                || self.end_compare(cx))
         {
             return;
         }
@@ -3330,6 +3342,8 @@ impl GittiApp {
             .line_sel
             .as_ref()
             .is_some_and(|s| s.src == src && s.file == file);
+        self.line_press = true;
+        self.deselect_on_release = false;
         if ev.modifiers.shift && same_file {
             self.extend_selection(row);
         } else if ev.modifiers.secondary() && same_file {
@@ -3339,6 +3353,14 @@ impl GittiApp {
             }
             s.anchor_row = row;
         } else {
+            // A plain click on the only selected line deselects it (on release: a drag
+            // from it still selects; the second press of a double click selects it again).
+            let only = |s: &LineSel| s.lines.len() == 1 && s.lines.contains(&(hunk, line));
+            self.deselect_on_release = ev.click_count == 1
+                && !ev.modifiers.secondary()
+                && !ev.modifiers.shift
+                && same_file
+                && self.line_sel.as_ref().is_some_and(only);
             let mut lines = BTreeSet::new();
             lines.insert((hunk, line));
             self.line_sel = Some(LineSel {
@@ -3352,13 +3374,54 @@ impl GittiApp {
         cx.notify();
     }
 
+    /// A left press in the diff list after its rows had it: a plain one that didn't
+    /// select a change line (a context line, a hunk or file header, the space below the
+    /// rows, the commit header) clears the line selection. Buttons (Stage Lines, show
+    /// more lines, …) keep it: they act on it.
+    fn press_beside_lines(&mut self, ev: &MouseDownEvent, window: &Window, cx: &mut Context<Self>) {
+        let took = std::mem::take(&mut self.line_press);
+        if took || window.default_prevented() || ev.modifiers.shift || ev.modifiers.secondary() {
+            return;
+        }
+        if self.line_sel.take().is_some() {
+            self.deselect_on_release = false;
+            cx.notify();
+        }
+    }
+
+    /// The mouse button went up after a press on the diff: a plain click on the only
+    /// selected line deselects it, unless the press became a drag.
+    fn release_line_press(&mut self, cx: &mut Context<Self>) {
+        self.line_press = false;
+        let dragged_text = self.text_sel.is_some_and(|t| !t.is_empty());
+        if std::mem::take(&mut self.deselect_on_release) && !dragged_text {
+            self.line_sel = None;
+            cx.notify();
+        }
+    }
+
+    /// Esc in the diff: clears the line selection first.
+    fn clear_line_sel(&mut self, cx: &mut Context<Self>) -> bool {
+        self.deselect_on_release = false;
+        let had = self.line_sel.take().is_some();
+        if had {
+            cx.notify();
+        }
+        had
+    }
+
     fn extend_selection(&mut self, row: usize) {
         let Some(mut sel) = self.line_sel.take() else {
             return;
         };
         let rows = self.rows.clone();
+        let before = sel.lines.clone();
         if let Some(f) = self.file_diff(sel.src, sel.file) {
             sel.select_range(&rows, row, |h, l| f.hunks[h].lines[l].is_change());
+        }
+        if sel.lines != before {
+            // Dragged to other lines: the press selected, it doesn't toggle.
+            self.deselect_on_release = false;
         }
         self.line_sel = Some(sel);
     }
@@ -3374,7 +3437,8 @@ impl GittiApp {
             first_mouse: false,
         };
         self.on_line_mouse_down(a, &down, cx);
-        self.dragging = false;
+        // No real press: nothing for the list's press / release handlers to finish.
+        (self.dragging, self.line_press, self.deselect_on_release) = (false, false, false);
         self.extend_selection(b);
         cx.notify();
     }

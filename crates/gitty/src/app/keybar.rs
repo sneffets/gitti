@@ -140,6 +140,10 @@ impl App {
             .collect();
         let mut hints =
             with_frontend(|fe| keybar::bar(pane, self.keybar_context(), &entries, fe));
+        // Selected lines: how to drop them (a click beside them does too).
+        if self.focus == Focus::Detail && self.line_sel.is_some() {
+            hints.insert(0, Hint::new("esc", "clear lines"));
+        }
         // The bracket keys as the keyboard layout types them.
         for h in &mut hints {
             if let std::borrow::Cow::Owned(k) = crate::kb::text(&h.key) {

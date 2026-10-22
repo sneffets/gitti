@@ -47,6 +47,7 @@ pub fn main() {
         ("go_to_ref_head_file", go_to_ref_head_file),
         ("worktree_tab_menu", worktree_tab_menu),
         ("menu_entries", menu_entries),
+        ("palette_everyday_first", palette_everyday_first),
         ("gitignore_dialog", gitignore_dialog),
         ("terminal_chooser", terminal_chooser),
         ("discard_all_nested_repository", discard_all_nested_repository),
@@ -755,6 +756,49 @@ fn menu_entries(ui: &mut Ui) {
         ui.quick("cancel");
     }
 }
+
+/// The palette's first hit for a common word is the everyday command: an equal match
+/// goes by the palette's order (everyday commands first), not by the shorter label —
+/// "merge" is Merge Branch, not Merge into Subtree. gitty: `tests/tui/palette.rs`.
+fn palette_everyday_first(ui: &mut Ui) {
+    let mut wrong = Vec::new();
+    for (query, want) in PALETTE_FIRST_HITS {
+        ui.quick("action:gitti::CommandPalette");
+        ui.quick(&format!("pick:{query}"));
+        let labels = picker_labels(ui).unwrap_or_default();
+        if labels.first().map(String::as_str) != Some(want) {
+            wrong.push(format!("`{query}`: {:?}, expected {want}", &labels[..labels.len().min(4)]));
+        }
+        ui.quick("cancel");
+    }
+    if !wrong.is_empty() {
+        fail!(ui, "palette first hits: {wrong:#?}");
+    }
+}
+
+/// A common word typed into the palette and the command it must offer first.
+const PALETTE_FIRST_HITS: &[(&str, &str)] = &[
+    ("merge", "Merge Branch into Current…"),
+    ("push", "Push"),
+    ("pull", "Pull"),
+    ("fetch", "Fetch"),
+    ("commit", "Commit"),
+    ("stash", "Stash Changes…"),
+    ("branch", "Switch Branch…"),
+    ("switch", "Switch Branch…"),
+    ("rebase", "Rebase Current Branch onto…"),
+    ("tag", "Create Tag at HEAD…"),
+    ("stage", "Stage All"),
+    ("unstage", "Unstage All"),
+    ("discard", "Discard All Unstaged Changes…"),
+    ("amend", "Amend Previous Commit"),
+    ("cherry", "Cherry-pick Selected Commit"),
+    ("revert", "Revert Selected Commit"),
+    ("clone", "Clone Repository…"),
+    ("worktree", "Add Worktree…"),
+    ("submodule", "Add Submodule…"),
+    ("subtree", "Add Subtree…"),
+];
 
 /// Settings ▸ Diff ▸ Terminal: the chooser's "Automatic" button empties the command; a
 /// typed command says live what it runs and warns when its program is missing; Save

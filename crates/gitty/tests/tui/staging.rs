@@ -345,3 +345,49 @@ fn amend_draft_comes_back_for_its_commit() {
     assert_eq!(git(d, &["log", "-1", "--format=%s"]), "Moved, edited\n", "{out}");
     assert_eq!(gitti_core::store::load_amend_draft_in(&db, &workdir), None, "dropped by the amend");
 }
+
+/// Selected lines go away by a click beside them (a context line, the hunk header, the
+/// space below the rows, the file header — which folds it too) or on the selected line
+/// itself, and by esc (the focus stays in the diff); the key bar says so while lines are
+/// selected. A click on another change line adds it (as space). No git.
+#[gitti_test::test]
+fn click_beside_the_lines_clears_the_line_selection() {
+    let base: String = (0..12).map(|i| format!("line {i}\n")).collect();
+    let work: String = (0..12)
+        .map(|i| match i {
+            5 | 6 => format!("line {i} changed\n"),
+            _ => format!("line {i}\n"),
+        })
+        .collect();
+    let dir = fixture(&[("a.txt", &base)], &[("a.txt", &work)]);
+    // Screen rows (120x30): 7 file header, 9 hunk header, 12 "line 4", 13 "- line 5",
+    // 15 "+ line 5 changed", 24 below the rows.
+    let (file, hunk, ctx, removed, added, below) = (7, 9, 12, 13, 15, 24);
+    let c = |y: usize| format!("click:90,{y};");
+    let script = [
+        "cmds;press:enter;dump;".to_string(),
+        format!("{}state;", c(removed)),
+        format!("{}state;", c(removed)),
+        format!("{}{}state;", c(removed), c(ctx)),
+        format!("{}{}state;", c(removed), c(hunk)),
+        format!("{}{}state;", c(removed), c(below)),
+        format!("{}bar;press:esc;state;", c(removed)),
+        format!("{}{}state;", c(removed), c(added)),
+        format!("{}state;cmds", c(file)),
+    ]
+    .concat();
+    let out = gitty(dir.path(), &script);
+    let screen = screens(&out)[0];
+    let row = |y: usize| screen.lines().nth(y).unwrap_or_default();
+    assert!(row(file).contains("M a.txt") && row(hunk).contains("@@"), "{out}");
+    assert!(row(ctx).contains("line 4") && row(removed).contains("- line 5"), "{out}");
+    assert!(row(added).contains("+ line 5 changed") && row(below).trim_end().ends_with('│'), "{out}");
+    let st = states(&out);
+    let sel: Vec<usize> = st.iter().map(|s| num(s, "sel_lines")).collect();
+    // a click selects, a second deselects; context line, hunk header, below the rows and
+    // esc clear; another change line adds; the file header clears.
+    assert_eq!(sel, [1, 0, 0, 0, 0, 0, 2, 0], "{out}");
+    assert_eq!(word(st[5], "focus"), "Detail", "esc cleared the lines only: {out}");
+    assert!(out.contains("hint: esc | clear lines"), "the key bar: {out}");
+    assert_no_git(&cmds(&out)[1..], "clicks in the diff", &out);
+}

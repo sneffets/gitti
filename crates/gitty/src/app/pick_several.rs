@@ -147,18 +147,19 @@ impl App {
             1 => "1 marked commit".to_string(),
             n => format!("{n} marked commits"),
         };
+        // The selected commit first: "revert" / "cherry" find it before the marked ones.
         vec![
-            PickItem::new(SeveralKind::CherryPick.menu_label(), format!("{detail}, oldest first"), |app: &mut App| {
-                app.several_dialog(SeveralKind::CherryPick)
-            }),
-            PickItem::new(SeveralKind::Revert.menu_label(), format!("{detail}, newest first"), |app: &mut App| {
-                app.several_dialog(SeveralKind::Revert)
-            }),
             PickItem::new("Revert Selected Commit", "a new commit undoing its changes", |app: &mut App| {
                 app.revert_selected()
             }),
             PickItem::new("Cherry-pick Selected Commit", "its changes as a new commit on HEAD", |app: &mut App| {
                 app.cherry_pick_selected()
+            }),
+            PickItem::new(SeveralKind::CherryPick.menu_label(), format!("{detail}, oldest first"), |app: &mut App| {
+                app.several_dialog(SeveralKind::CherryPick)
+            }),
+            PickItem::new(SeveralKind::Revert.menu_label(), format!("{detail}, newest first"), |app: &mut App| {
+                app.several_dialog(SeveralKind::Revert)
             }),
             PickItem::new("Edit Commit Message…", "of the selected commit", |app: &mut App| {
                 app.edit_selected_message()

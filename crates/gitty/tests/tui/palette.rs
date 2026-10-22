@@ -28,6 +28,51 @@ fn palette_has_the_shared_menu_commands() {
     assert!(missing.is_empty(), "not in gitty's palette: {missing:?}\n{out}");
 }
 
+/// The palette's first hit for a common word is the everyday command: an equal match
+/// keeps the palette's order (everyday commands first) — "merge" is Merge Branch, not
+/// Merge into Subtree. gitti: `tests/ui/menus.rs` (`palette_everyday_first`).
+#[gitti_test::test]
+fn palette_everyday_commands_first() {
+    let dir = fixture(&[("a.txt", "a\n")], &[]);
+    let hits = [
+        ("merge", "Merge Branch into Current…"),
+        ("push", "Push"),
+        ("pull", "Pull"),
+        ("fetch", "Fetch"),
+        ("commit", "Commit"),
+        ("stash", "Stash…"),
+        ("branch", "Switch Branch…"),
+        ("switch", "Switch Branch…"),
+        ("rebase", "Rebase Current Branch onto…"),
+        ("tag", "Create Tag at HEAD…"),
+        ("stage", "Stage All"),
+        ("unstage", "Unstage All"),
+        ("discard", "Discard All Unstaged…"),
+        ("amend", "Toggle Amend"),
+        ("cherry", "Cherry-pick Selected Commit"),
+        ("revert", "Revert Selected Commit"),
+        ("clone", "Clone Repository…"),
+        ("worktree", "Add Worktree…"),
+        ("submodule", "Add Submodule…"),
+        ("subtree", "Add Subtree…"),
+    ];
+    let script: String = hits
+        .iter()
+        // (`cmds` ends each list.)
+        .map(|(q, _)| format!("press:ctrl-p;{}items;cmds;press:esc;", presses(q)))
+        .collect();
+    let out = gitty(dir.path(), &script);
+    let lists = item_lists(&out);
+    assert_eq!(lists.len(), hits.len(), "{out}");
+    let wrong: Vec<_> = hits
+        .iter()
+        .zip(&lists)
+        .filter(|((_, want), got)| got.first() != Some(want))
+        .map(|((q, want), got)| format!("`{q}`: {:?}, expected {want}", &got[..got.len().min(4)]))
+        .collect();
+    assert!(wrong.is_empty(), "palette first hits: {wrong:#?}");
+}
+
 /// ctrl-p and F1 open it (no git); a query + ⏎ runs the best match (a toggle, a context
 /// change, quit).
 #[gitti_test::test]
