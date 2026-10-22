@@ -3,7 +3,8 @@
 //! message editor, a dialog's field and the merge editor's sides; a drag from a double
 //! click extends by words. And
 //! the commit header's ids: a right click offers copying the commit's id / each parent's;
-//! its author / date lines select like the message.
+//! its author / date lines select like the message. The line selection for staging: a
+//! plain click beside the change lines or on the only selected one clears it, Esc too.
 //!
 //! `cargo test --workspace --test ui -- selection[::FILTER]`.
 
@@ -36,12 +37,28 @@ pub fn main() {
         ("header_ids_copy", header_ids_copy),
         ("header_lines_select", header_lines_select),
         ("merge_editor_sides", merge_editor_sides),
+        ("line_selection_click_away", line_selection_click_away),
     ];
     common::run(tests, |name| {
         let dir = base.join(name);
         match name {
             "header_ids_copy" => merge_repo(&dir),
             "merge_editor_sides" => make_merge_repo(&dir),
+            "line_selection_click_away" => {
+                // a.txt: lines 5 and 6 changed — one hunk, a short diff (space below it).
+                init_repo(&dir);
+                let mut s = Stream::new();
+                let text = |i: usize| format!("line {i}\n");
+                let base: String = (0..12).map(text).collect();
+                let init = s.commit("refs/heads/main", "init", None, &[("a.txt", Some(&base))]);
+                let ids = s.import(&dir);
+                read_tree(&dir, &ids[init]);
+                let work: String = (0..12)
+                    .map(|i| if i == 5 || i == 6 { format!("line {i} changed\n") } else { text(i) })
+                    .collect();
+                std::fs::write(dir.join("a.txt"), work).unwrap();
+                dir.clone()
+            }
             "diff_word_across_a_wrap" => {
                 let repo = make_repo(&dir);
                 // The only change: line 3 gets "changed" and the long word.
@@ -327,5 +344,101 @@ fn merge_editor_sides(ui: &mut Ui) {
         if got.as_deref() != Some(want) {
             fail!(ui, "{count} clicks on {needle:?} in the merge editor selected {got:?}, want {want:?}");
         }
+    }
+}
+
+/// The visible bounds of probe `name`.
+fn bounds(ui: &mut Ui, name: &str) -> Option<Bounds<Pixels>> {
+    let p = ui.frame();
+    let b = find(&p, name).and_then(Probe::visible);
+    if b.is_none() {
+        fail!(ui, "no visible {name}");
+    }
+    b
+}
+
+/// The line selection for staging goes away by a plain click elsewhere: on a context
+/// line, the hunk header, the file header, the space below the rows, or on the only
+/// selected line itself (a drag from it still selects, a double click keeps it); Esc in
+/// the diff clears it too. A right click keeps it (the menu's Stage Lines), and so does a
+/// press on the hunk's Stage Line button (it stages just that line).
+fn line_selection_click_away(ui: &mut Ui) {
+    let rows = ui.ui_state().rows;
+    let find_row = |desc: &str| rows.iter().position(|r| r == desc);
+    let (Some(ctx), Some(removed), Some(added), Some(hunk), Some(file)) = (
+        find_row("line Unstaged a.txt Context"),
+        find_row("line Unstaged a.txt Removed"),
+        find_row("line Unstaged a.txt Added"),
+        rows.iter().position(|r| r.starts_with("hunk")),
+        find_row("file Unstaged a.txt"),
+    ) else {
+        return fail!(ui, "rows: {rows:#?}");
+    };
+    let line = |row: usize| format!("diff-row:{row}:line");
+    let selected = |ui: &mut Ui| ui.ui_state().selected_lines;
+    let expect = |ui: &mut Ui, what: &str, want: usize| {
+        let n = selected(ui);
+        if n != want {
+            fail!(ui, "{what}: {n} lines selected, want {want}");
+        }
+    };
+    let select = |ui: &mut Ui| {
+        ui.click_on(&format!("diff-row:{removed}:line"), MouseButton::Left);
+    };
+    select(ui);
+    expect(ui, "a click on a removed line", 1);
+    ui.click_on(&line(removed), MouseButton::Left);
+    expect(ui, "a second click on it", 0);
+    select(ui);
+    ui.click_on(&line(ctx), MouseButton::Left);
+    expect(ui, "a click on a context line", 0);
+    // The header's text (its buttons are at the right).
+    select(ui);
+    let Some(h) = bounds(ui, &format!("diff-row:{hunk}:hunk")) else { return };
+    ui.clicks(gpui_kit::point(h.left() + px(40.), h.center().y), 1, None);
+    expect(ui, "a click on the hunk header", 0);
+    select(ui);
+    let Some(list) = bounds(ui, "diff-list") else { return };
+    let last = format!("diff-row:{}:", rows.len() - 1);
+    let rows_end = ui.frame().iter().filter(|p| p.name.starts_with(&last)).map(|p| p.bounds.bottom()).max();
+    if rows_end.is_none_or(|end| end + px(20.) > list.bottom()) {
+        return fail!(ui, "no space below the rows: {rows_end:?} in {list:?}");
+    }
+    ui.clicks(gpui_kit::point(list.center().x, list.bottom() - px(10.)), 1, None);
+    expect(ui, "a click below the rows", 0);
+    select(ui);
+    ui.click_on(&format!("diff-row:{file}:file"), MouseButton::Left);
+    expect(ui, "a click on the file header (folds it)", 0);
+    ui.click_on(&format!("diff-row:{file}:file"), MouseButton::Left);
+    // A drag from the only selected line to the next selects both; a double click on the
+    // only selected line keeps it.
+    select(ui);
+    let (Some(from), Some(to)) = (bounds(ui, &line(removed)), bounds(ui, &line(added))) else { return };
+    ui.clicks(from.center(), 1, Some(to.center()));
+    let n = selected(ui);
+    if n < 2 {
+        fail!(ui, "a drag from the selected line to an added one: {n} lines");
+    }
+    select(ui);
+    ui.clicks(from.center(), 2, None);
+    expect(ui, "a double click on the only selected line", 1);
+    // Shift / secondary clicks beside the lines keep it.
+    ui.click_on_with(&line(ctx), MouseButton::Left, Modifiers::secondary_key());
+    expect(ui, "a secondary click on a context line", 1);
+    // Right click: the menu, the selection stays; Esc closes the menu only.
+    ui.click_on(&line(removed), MouseButton::Right);
+    expect(ui, "a right click on the selected line", 1);
+    ui.stroke("escape");
+    expect(ui, "Esc closing the menu", 1);
+    ui.quick("focusdiff");
+    ui.stroke("escape");
+    expect(ui, "Esc in the diff", 0);
+    // The hunk's Stage Line button acts on the selection: only that line is staged.
+    select(ui);
+    ui.click_on(&format!("hunk-btn:{hunk}"), MouseButton::Left);
+    ui.settle();
+    let s = ui.ui_state();
+    if s.staged != ["a.txt"] || s.unstaged != ["a.txt"] {
+        fail!(ui, "the hunk's button with a line selected: staged {:?}, unstaged {:?}", s.staged, s.unstaged);
     }
 }

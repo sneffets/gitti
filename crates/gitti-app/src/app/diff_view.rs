@@ -828,10 +828,11 @@ impl GittiApp {
                     },
                     move |_, cx| {
                         up_app
-                            .update(cx, |this, _| {
+                            .update(cx, |this, cx| {
                                 this.dragging = false;
                                 this.text_dragging = false;
                                 this.drag_pos = None;
+                                this.release_line_press(cx);
                             })
                             .ok();
                     },
@@ -888,6 +889,14 @@ impl GittiApp {
             .child(drag)
             .track_focus(&self.diff_focus)
             .key_context("DiffView")
+            // After the rows' handlers (bubble phase): a plain press that selected no line
+            // and hit no button clears the line selection.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                    this.press_beside_lines(ev, window, cx)
+                }),
+            )
             .child(if count == 0 && matches!(self.detail, Detail::Worktree) {
                 // `status.showUntrackedFiles=no`: "clean" may not be all.
                 let hidden = self.working.status.untracked_hidden().then(|| {

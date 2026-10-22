@@ -1142,6 +1142,10 @@ fn diff_nav(ui: &mut Ui) {
     if !log.trim_end().ends_with("big.txt 4") {
         ui.fail(format!("`O` started the editor with {log:?}"));
     }
+    // Esc: first the line selection goes, then back to the commit list.
+    k0(ui, "escape", "lines cleared, the diff keeps the focus", |s| {
+        s.selected_lines == 0 && s.focus == "diff"
+    });
     k0(ui, "escape", "commit list focused", |s| s.focus == "list");
     // In a commit (three files, one hunk each): n and ] move too.
     ui.step("select:1");
@@ -1152,6 +1156,8 @@ fn diff_nav(ui: &mut Ui) {
     };
     click_row(ui, line);
     jumps(ui, &[("n", "hunk"), ("]", "file"), ("]", "file"), ("shift-n", "hunk"), ("[", "file")]);
+    // The clicked line was selected (for Revert … in Working Tree): Esc clears it first.
+    k0(ui, "escape", "lines cleared", |s| s.selected_lines == 0 && s.focus == "diff");
     k0(ui, "escape", "commit list focused", |s| s.focus == "list");
 }
 

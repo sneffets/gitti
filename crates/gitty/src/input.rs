@@ -1139,6 +1139,10 @@ impl App {
                         .at(line)
                         .unwrap_or(self.diff_offset + line);
                     if row >= self.rows.len() {
+                        // Below the rows: a plain click clears the line selection.
+                        if !right && !shift {
+                            self.line_sel = None;
+                        }
                         return;
                     }
                     if right {
@@ -1156,6 +1160,15 @@ impl App {
                         self.extend_to(row);
                     } else {
                         self.diff_cursor = row;
+                        // A plain click that selects no change line (a context line, a
+                        // header, a fold) clears the line selection, as in gitti; one on a
+                        // selected line deselects it (`toggle_line`), "show more lines"
+                        // keeps it.
+                        let change = matches!(self.rows[row], DiffRow::Line { src, file, hunk, line, .. }
+                            if self.selectable(src) && self.is_change(src, file, hunk, line));
+                        if !change && !matches!(self.rows[row], DiffRow::Expand { .. }) {
+                            self.line_sel = None;
+                        }
                         match self.rows[row] {
                             DiffRow::HeaderSpace if Some(row) == self.signature_header_line() => {
                                 self.show_signature()

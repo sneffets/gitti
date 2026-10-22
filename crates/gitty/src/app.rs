@@ -3452,7 +3452,7 @@ impl App {
     /// Whether lines of section `src` can be selected: the working directory's (stage /
     /// unstage / discard) and a commit's or stash's (revert / apply in the working tree,
     /// `app/commit_lines.rs`) — not a comparison's or a conflict's.
-    fn selectable(&self, src: Src) -> bool {
+    pub(crate) fn selectable(&self, src: Src) -> bool {
         match src {
             Src::Unstaged | Src::Staged => true,
             Src::Commit => self.commit_origin().is_some(),
