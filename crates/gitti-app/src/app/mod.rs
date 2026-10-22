@@ -19,6 +19,7 @@ mod ext_tools;
 mod file_marks;
 mod tree_rows;
 mod file_tabs;
+mod follow_line;
 mod folder_picker;
 mod from_commit;
 mod fs_paths;
@@ -1652,11 +1653,16 @@ impl GittiApp {
             .unwrap_or(0)
     }
 
-    /// Opens the working-tree file of `row` at its line in the configured editor.
-    fn open_in_editor(&mut self, row: usize, _: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the working-tree file of `row` at its line in the configured editor. A
+    /// commit's or a staged line is followed to the working tree first
+    /// (`follow_line.rs`, in the background).
+    fn open_in_editor(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(repo) = self.repo.clone() else {
             return;
         };
+        if self.open_followed(row, window, cx) {
+            return;
+        }
         let Some((path, line)) = self.row_location(row) else {
             self.set_info("Nothing to open here");
             cx.notify();

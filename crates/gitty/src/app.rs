@@ -48,6 +48,7 @@ mod custom_commands;
 mod ext_tools;
 mod file_list;
 mod file_marks;
+mod follow_line;
 mod from_commit;
 mod fs_paths;
 mod git_settings;
@@ -117,6 +118,9 @@ pub enum Msg {
             u32,
         )>,
     ),
+    /// "Open in Editor" on a commit's / staged line: where it is in the working tree (or
+    /// why there is nothing to open) (`app/follow_line.rs`).
+    LineFollowed(Box<Result<Result<gitti_core::line_follow::Target, String>, String>>),
     OpDone {
         label: String,
         result: Result<String>,
@@ -1197,6 +1201,10 @@ impl App {
                 self.loads_in_flight -= 1;
                 let (copy, target, line) = *w;
                 self.version_written(copy, target, line)
+            }
+            Msg::LineFollowed(r) => {
+                self.loads_in_flight -= 1;
+                self.line_followed(*r)
             }
             Msg::OpDone {
                 label,
@@ -4721,8 +4729,10 @@ impl App {
         }
     }
 
-    /// `o` in the diff: opens the working-tree file of the cursor row at its line in the
-    /// editor (setting `editor_command`, else `$VISUAL` / `$EDITOR`, else the system default).
+    /// `O` in the diff: opens the working-tree file of the cursor row at its line in the
+    /// editor (setting `editor_command`, else `$VISUAL` / `$EDITOR`, else the system
+    /// default). A commit's or a staged line is followed to the working tree first
+    /// (`app/follow_line.rs`, on a job).
     pub fn open_in_editor(&mut self) {
         let Some(row) = self.rows.get(self.diff_cursor).copied() else {
             return;
@@ -4731,6 +4741,9 @@ impl App {
             self.set_info("Nothing to open here");
             return;
         };
+        if self.open_followed(row, src, file) {
+            return;
+        }
         let Some(f) = self.file_diff(src, file) else {
             return;
         };
