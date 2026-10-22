@@ -140,33 +140,55 @@ pub(super) fn item(
 /// "Create …" / "Add …".
 const SYNONYM_PENALTY: i32 = 100;
 
-/// Subsequence match score (higher is better); `None` if `query` does not match.
+/// Subsequence match score (higher is better); `None` if `query` does not match. With
+/// equal match quality the shorter text wins (the branch switcher and the other pickers);
+/// the palette ranks by [`fuzzy_quality`] alone, so its own order decides there.
 pub fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
-    if query.is_empty() {
+    fuzzy_quality(query, text).map(|s| s - text.chars().count() as i32)
+}
+
+/// How well `query` matches `text` as a subsequence (case-insensitive), `None` if it
+/// doesn't: every character counts, more if it continues a run, starts a word or the
+/// text; a match ending a word scores extra ("tag" finds "Create Tag…" before "Tags…"),
+/// a run that stops inside a word and goes on elsewhere costs ("worktree" finds
+/// "Worktree" before "Working Tree"). The best of the alignments starting at each
+/// occurrence of the query's first character.
+pub fn fuzzy_quality(query: &str, text: &str) -> Option<i32> {
+    let q: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    let Some(&first) = q.first() else {
         return Some(0);
-    }
+    };
     let text_l: Vec<char> = text.to_lowercase().chars().collect();
-    let orig: Vec<char> = text.chars().collect();
-    let mut score = 0;
-    let mut pos = 0usize;
-    let mut prev: Option<usize> = None;
-    for qc in query.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
-        let found = (pos..text_l.len()).find(|&i| text_l[i] == qc)?;
-        score += 1;
-        if prev.is_some_and(|p| p + 1 == found) {
-            score += 5; // contiguous
+    let word_start = |i: usize| i == 0 || !text_l[i - 1].is_alphanumeric();
+    let word_end = |i: usize| i + 1 == text_l.len() || !text_l[i + 1].is_alphanumeric();
+    let from = |start: usize| -> Option<i32> {
+        let mut score = 0;
+        let mut prev: Option<usize> = None;
+        let mut pos = start;
+        for &qc in &q {
+            let found = (pos..text_l.len()).find(|&i| text_l[i] == qc)?;
+            score += 1;
+            match prev {
+                Some(p) if p + 1 == found => score += 5, // contiguous
+                // The run before stopped inside a word.
+                Some(p) if !word_end(p) => score -= 6,
+                _ => {}
+            }
+            if word_start(found) {
+                score += 8;
+            }
+            if found == 0 {
+                score += 4;
+            }
+            prev = Some(found);
+            pos = found + 1;
         }
-        let word_start = found == 0 || !orig[found - 1].is_alphanumeric();
-        if word_start {
-            score += 8;
+        if prev.is_some_and(word_end) {
+            score += 6;
         }
-        if found == 0 {
-            score += 4;
-        }
-        prev = Some(found);
-        pos = found + 1;
-    }
-    Some(score * 10 - text_l.len() as i32)
+        Some(score * 10)
+    };
+    (0..text_l.len()).filter(|&i| text_l[i] == first).filter_map(from).max()
 }
 
 impl Picker {
@@ -421,15 +443,18 @@ impl GittiApp {
             .enumerate()
             .filter_map(|(i, it)| {
                 let hay = format!("{} {}", it.label, it.detail);
+                // The palette: equal matches keep its order (everyday commands first,
+                // "merge" is Merge Branch, not the shorter Merge into Subtree).
+                let score = if p.synonyms { fuzzy_quality } else { fuzzy_score };
                 let label = if p.synonyms {
                     let penalty = SYNONYM_PENALTY;
-                    gitti_core::palette::synonym_score(&query, &it.label, penalty, fuzzy_score)
+                    gitti_core::palette::synonym_score(&query, &it.label, penalty, score)
                 } else {
-                    fuzzy_score(&query, &it.label)
+                    score(&query, &it.label)
                 };
                 label
                     .map(|s| s + 1000)
-                    .or_else(|| fuzzy_score(&query, &hay))
+                    .or_else(|| score(&query, &hay))
                     .map(|s| (s, i))
             })
             .collect();
@@ -1180,7 +1205,7 @@ impl Picker {
 
 #[cfg(test)]
 mod tests {
-    use super::fuzzy_score;
+    use super::{fuzzy_quality, fuzzy_score};
 
     #[gitti_test::test]
     fn fuzzy() {
@@ -1190,5 +1215,15 @@ mod tests {
         // word starts beat scattered matches
         assert!(fuzzy_score("sb", "Switch Branch…") > fuzzy_score("sb", "Stash Pop: bla bla"));
         assert!(fuzzy_score("push", "Push") > fuzzy_score("push", "Force Push to origin"));
+        // a whole word beats the start of a longer one; the best alignment counts
+        assert!(fuzzy_quality("branch", "Switch Branch…") > fuzzy_quality("branch", "Branches and Tags"));
+        assert!(fuzzy_quality("tag", "Create Tag at HEAD…") > fuzzy_quality("tag", "Track with Git LFS…"));
+        assert!(fuzzy_quality("tag", "Create Tag at HEAD…") > fuzzy_quality("tag", "Stage All"));
+        // one run beats a run broken inside a word
+        assert!(fuzzy_quality("worktree", "Add Worktree…") > fuzzy_quality("worktree", "Lines to Working Tree"));
+        // equal quality: the palette keeps its order, other pickers prefer the shorter
+        let (a, b) = ("Merge Branch into Current…", "Merge into Subtree…");
+        assert_eq!(fuzzy_quality("merge", a), fuzzy_quality("merge", b));
+        assert!(fuzzy_score("merge", a) < fuzzy_score("merge", b));
     }
 }

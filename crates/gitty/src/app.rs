@@ -4535,7 +4535,6 @@ impl App {
         items.extend(self.worktree_palette_items());
         items.extend(self.menu_palette_items());
         items.extend(self.restore_contains_palette_items());
-        items.extend(self.commit_lines_palette_items());
         items.extend(self.prepared_palette_items());
         items.extend(self.commit_box_palette_items());
         if self.repo_state != RepoState::Clean || !self.working.conflicted.is_empty() {
@@ -4600,6 +4599,8 @@ impl App {
         items.extend(self.stash_palette_items());
         items.extend(self.file_marks_palette_items());
         items.extend(self.pick_several_palette_items());
+        // After Revert Selected Commit: "revert" finds the commit first.
+        items.extend(self.commit_lines_palette_items());
         items.extend(self.patch_palette_items());
         // Last: on an equal match the everyday commands come first ("merge").
         items.extend(self.subtree_palette_items());

@@ -669,32 +669,43 @@ impl Modal {
 const SYNONYM_PENALTY: i64 = 6;
 
 /// Subsequence match of `query` in `text` (case-insensitive); higher is better.
-/// Consecutive characters and word starts score extra.
+/// Consecutive characters and word starts score extra, and so does a match ending a word
+/// ("branch" finds "Switch Branch…" before "Branches…", "tag" "Create Tag…" before
+/// "Stage All"). The best of the alignments starting at each occurrence of the query's
+/// first character. Equal scores keep the item order (the palette's everyday commands
+/// first).
 pub fn fuzzy_score(query: &str, text: &str) -> Option<i64> {
-    if query.is_empty() {
+    let q: Vec<char> = query.chars().flat_map(char::to_lowercase).filter(|&c| c != ' ').collect();
+    let Some(&first) = q.first() else {
         return Some(0);
-    }
+    };
     let t: Vec<char> = text.chars().flat_map(char::to_lowercase).collect();
-    let mut score = 0i64;
-    let mut pos = 0usize;
-    let mut prev: Option<usize> = None;
-    for qc in query.chars().flat_map(char::to_lowercase) {
-        if qc == ' ' {
-            continue;
+    let from = |start: usize| -> Option<i64> {
+        let mut score = 0i64;
+        let mut pos = 0usize;
+        let mut prev: Option<usize> = None;
+        for (n, &qc) in q.iter().enumerate() {
+            let found = match n {
+                0 => start,
+                _ => (pos..t.len()).find(|&i| t[i] == qc)?,
+            };
+            score += 1;
+            if prev.is_some_and(|p| p + 1 == found) {
+                score += 5;
+            }
+            if found == 0 || !t[found - 1].is_alphanumeric() {
+                score += 3;
+            }
+            score -= (found - pos).min(10) as i64 / 3;
+            prev = Some(found);
+            pos = found + 1;
         }
-        let found = (pos..t.len()).find(|&i| t[i] == qc)?;
-        score += 1;
-        if prev.is_some_and(|p| p + 1 == found) {
-            score += 5;
+        if prev.is_some_and(|p| p + 1 == t.len() || !t[p + 1].is_alphanumeric()) {
+            score += 4;
         }
-        if found == 0 || !t[found - 1].is_alphanumeric() {
-            score += 3;
-        }
-        score -= (found - pos).min(10) as i64 / 3;
-        prev = Some(found);
-        pos = found + 1;
-    }
-    Some(score)
+        Some(score)
+    };
+    (0..t.len()).filter(|&i| t[i] == first).filter_map(from).max()
 }
 
 #[cfg(test)]
@@ -711,6 +722,11 @@ mod tests {
             fuzzy_score("sb", "Switch Branch…").unwrap()
                 > fuzzy_score("sb", "Stash…").unwrap_or(-99)
         );
+        // a whole word beats the start of a longer one; the best alignment counts
+        assert!(fuzzy_score("branch", "Switch Branch…") > fuzzy_score("branch", "Branches and Tags"));
+        assert!(fuzzy_score("tag", "Create Tag at HEAD…") > fuzzy_score("tag", "Stage All"));
+        assert!(fuzzy_score("tag", "Create Tag at HEAD…") > fuzzy_score("tag", "Track with Git LFS…"));
+        assert!(fuzzy_score("worktree", "Add Worktree…") > fuzzy_score("worktree", "Lines to Working Tree"));
     }
 
     #[gitti_test::test]
