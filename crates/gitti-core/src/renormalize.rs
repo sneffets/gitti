@@ -262,8 +262,9 @@ impl Repo {
             }
             let path = e.path(&index).to_vec();
             let gone = || {
-                let rel = gix::path::from_bstr(e.path(&index));
-                std::fs::symlink_metadata(self.workdir().join(rel)).is_err()
+                // A path this platform can't represent can't be checked out either.
+                gix::path::from_bstr(e.path(&index))
+                    .map_or(true, |rel| std::fs::symlink_metadata(self.workdir().join(rel)).is_err())
             };
             if e.mode == Mode::COMMIT || (!e.flags.contains(Flags::SKIP_WORKTREE) && gone()) {
                 skip.push(path.clone());

@@ -1164,7 +1164,7 @@ fn module_worktree(git_dir: &Path) -> Option<PathBuf> {
     let config =
         gix::config::File::from_path_no_includes(git_dir.join("config"), gix::config::Source::Local).ok()?;
     let value = config.string_by("core", None, "worktree")?;
-    let wt = gix::path::try_from_bstr(value.as_bstr()).ok()?;
+    let wt = gix::path::from_bstr(value.as_bstr()).ok()?;
     Some(crate::paths::canonical(&git_dir.join(wt)))
 }
 

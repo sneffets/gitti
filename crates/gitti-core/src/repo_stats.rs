@@ -264,7 +264,9 @@ impl Repo {
         let Ok(repo) = self.gix() else {
             return o;
         };
-        o.shallow = repo.is_shallow();
+        // gix fails only on a configured shallow-file path it can't represent; git's own
+        // place is `<common dir>/shallow`.
+        o.shallow = repo.is_shallow().unwrap_or_else(|_| o.common_dir.join("shallow").is_file());
         let config = repo.config_snapshot();
         let names: Vec<String> = repo.remote_names().iter().map(|n| n.to_string()).collect();
         o.remotes = names.len();
