@@ -11,6 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gitti_core::syntax::{Category, LineCategories};
+use gitti_core::theme_choice::Appearance;
 use gpui_kit::base::input::{
     EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter,
     InputHighlighterFactory,
@@ -40,36 +41,50 @@ pub fn highlight_text(text: &str, lang: &str) -> Vec<LineStyles> {
     gitti_core::syntax::highlight(lang, text).unwrap_or_default()
 }
 
-/// How a category looks: gpui-component's default dark syntax theme, which gitti used
-/// before it shared gitty's engine (gitty's `Palette::syntax` has the same colours).
-pub fn syntax_style(c: Category) -> Option<HighlightStyle> {
+/// How a category looks. Dark: gpui-component's default dark syntax theme, which gitti used
+/// before it shared gitty's engine; light: darker tones of the same hues. gitty's
+/// `Palette::syntax` has the same colours.
+pub fn syntax_style(c: Category, a: Appearance) -> Option<HighlightStyle> {
     let color = |hex: u32| HighlightStyle {
         color: Some(rgb(hex).into()),
         ..Default::default()
     };
+    let hex = syntax_hex(c, a)?;
     Some(match c {
-        Category::Comment => color(0x9d9d9d),
-        Category::String => color(0xa3e09f),
-        Category::Keyword => color(0x87b1f6),
-        Category::Function => color(0xb3c5f3),
-        Category::Type => color(0xcba6f7),
-        Category::Number | Category::Constant => color(0xcc9e00),
         Category::Heading => HighlightStyle {
             font_weight: Some(FontWeight::SEMIBOLD),
-            ..color(0xcc9e00)
+            ..color(hex)
         },
-        Category::Property => color(0xbcc4e0),
-        Category::Tag => color(0x419cff),
-        Category::Attribute => color(0x7faef9),
-        Category::Operator | Category::Punctuation => return None,
+        _ => color(hex),
     })
 }
 
+/// The colour of a category (`None`: the text colour).
+pub fn syntax_hex(c: Category, a: Appearance) -> Option<u32> {
+    let dark = a.is_dark();
+    let pick = |d: u32, l: u32| Some(if dark { d } else { l });
+    match c {
+        Category::Comment => pick(0x9d9d9d, 0x6a737d),
+        Category::String => pick(0xa3e09f, 0x1f7a33),
+        Category::Keyword => pick(0x87b1f6, 0x1d5bb8),
+        Category::Function => pick(0xb3c5f3, 0x3a4fa8),
+        Category::Type => pick(0xcba6f7, 0x8338bd),
+        Category::Number | Category::Constant | Category::Heading => pick(0xcc9e00, 0x925c00),
+        Category::Property => pick(0xbcc4e0, 0x3b5578),
+        Category::Tag => pick(0x419cff, 0x1560c4),
+        Category::Attribute => pick(0x7faef9, 0x2c66ab),
+        Category::Operator | Category::Punctuation => None,
+    }
+}
+
 /// Categories → highlight styles (uncoloured categories dropped).
-pub fn styled(ranges: Vec<(Range<usize>, Category)>) -> Vec<(Range<usize>, HighlightStyle)> {
+pub fn styled(
+    ranges: Vec<(Range<usize>, Category)>,
+    a: Appearance,
+) -> Vec<(Range<usize>, HighlightStyle)> {
     ranges
         .into_iter()
-        .filter_map(|(r, c)| Some((r, syntax_style(c)?)))
+        .filter_map(|(r, c)| Some((r, syntax_style(c, a)?)))
         .collect()
 }
 
@@ -108,10 +123,12 @@ pub fn segment_styles(
     styles: &LineStyles,
     char_start: usize,
     char_end: usize,
+    a: Appearance,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
-    styled(gitti_core::syntax::segment_ranges(
-        raw, styles, char_start, char_end,
-    ))
+    styled(
+        gitti_core::syntax::segment_ranges(raw, styles, char_start, char_end),
+        a,
+    )
 }
 
 /// For the merge editor's code editor (`EditorState::set_highlighter_factory`): highlights
@@ -121,6 +138,7 @@ pub fn input_highlighter_factory() -> InputHighlighterFactory {
         Some(Box::new(CoreHighlighter {
             lang: SharedString::from(lang.to_string()),
             runs: Vec::new(),
+            appearance: Appearance::Dark,
         }) as Box<dyn InputHighlighter>)
     })
 }
@@ -131,6 +149,8 @@ struct CoreHighlighter {
     lang: SharedString,
     /// Coloured runs over the whole text (byte offsets), in order.
     runs: Vec<(Range<usize>, HighlightStyle)>,
+    /// The palette's, taken at every update.
+    appearance: Appearance,
 }
 
 impl CoreHighlighter {
@@ -138,7 +158,7 @@ impl CoreHighlighter {
         self.runs.clear();
         let mut start = 0;
         for (line, cats) in text.split('\n').zip(highlight_text(text, &self.lang)) {
-            for (r, style) in styled(cats) {
+            for (r, style) in styled(cats, self.appearance) {
                 self.runs.push((start + r.start..start + r.end, style));
             }
             start += line.len() + 1;
@@ -157,8 +177,9 @@ impl InputHighlighter for CoreHighlighter {
         text: &Rope,
         _folding: bool,
         _window: &mut Window,
-        _cx: &mut Context<EditorState>,
+        cx: &mut Context<EditorState>,
     ) {
+        self.appearance = crate::theme::PaletteExt::palette(&**cx).appearance;
         self.set_text(&text.to_string());
     }
 
@@ -197,6 +218,7 @@ impl InputHighlighter for CoreHighlighter {
 mod tests {
     use super::{CoreHighlighter, HighlightStyle, highlight_text, language_for_path, segment_styles};
     use gitti_core::syntax::Category;
+    use gitti_core::theme_choice::Appearance::Dark;
 
     #[gitti_test::test]
     fn languages() {
@@ -214,11 +236,11 @@ mod tests {
         // raw "\tfn x" with "fn" (bytes 1..3) a keyword
         let styles = vec![(1..3, Category::Keyword)];
         // whole line displayed: "    fn x" → "fn" at display bytes 4..6
-        assert_eq!(segment_styles("\tfn x", &styles, 0, usize::MAX)[0].0, 4..6);
+        assert_eq!(segment_styles("\tfn x", &styles, 0, usize::MAX, Dark)[0].0, 4..6);
         // second wrapped part starting at display char 5 ("n x") → "n" at 0..1
-        assert_eq!(segment_styles("\tfn x", &styles, 5, usize::MAX)[0].0, 0..1);
+        assert_eq!(segment_styles("\tfn x", &styles, 5, usize::MAX, Dark)[0].0, 0..1);
         // punctuation has no colour: no style at all
-        assert!(segment_styles("{", &vec![(0..1, Category::Punctuation)], 0, 9).is_empty());
+        assert!(segment_styles("{", &vec![(0..1, Category::Punctuation)], 0, 9, Dark).is_empty());
     }
 
     #[gitti_test::test]
@@ -235,6 +257,7 @@ mod tests {
         let mut h = CoreHighlighter {
             lang: "rust".into(),
             runs: Vec::new(),
+            appearance: Dark,
         };
         let text = "fn a() {}\n// c\n";
         h.set_text(text);

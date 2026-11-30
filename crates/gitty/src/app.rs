@@ -34,7 +34,7 @@ use ratatui::text::Line;
 use crate::edit::TextEdit;
 use crate::modal::{Live, MenuItem, Modal, PickItem};
 use crate::sidebar::{self, SideItem};
-use crate::theme::Palette;
+use crate::theme::{ColorDepth, Palette};
 
 mod branch_cmds;
 mod change_search;
@@ -466,6 +466,11 @@ pub struct App {
     pub repo: Arc<Repo>,
     tx: Sender<Msg>,
     pub pal: Palette,
+    /// The theme setting (shared with gitti); `pal` shows it ([`App::apply_theme`]).
+    pub theme: gitti_core::theme_choice::ThemeChoice,
+    /// The terminal's background as asked at start (`terminal_bg::detect`), for the Auto
+    /// theme; `None` = it didn't say (dark then).
+    pub term_bg: Option<gitti_core::theme_choice::Appearance>,
 
     pub history: Arc<History>,
     pub history_full: bool,
@@ -839,7 +844,9 @@ impl App {
         Self {
             repo,
             tx,
-            pal: Palette::dark(),
+            pal: Palette::for_appearance(settings.theme.resolve(None), ColorDepth::TrueColor),
+            theme: settings.theme,
+            term_bg: None,
             history: Arc::default(),
             history_full: false,
             head: HeadInfo::default(),
@@ -1035,6 +1042,7 @@ impl App {
             remote_branch_sort: self.branches.remote_sort,
             changes_as_tree: self.changes_tree,
             tree_style: self.tree_style,
+            theme: self.theme,
         }
     }
 
@@ -1102,6 +1110,10 @@ impl App {
             self.rebuild_rows();
         }
         self.tree_style = s.tree_style;
+        if self.theme != s.theme {
+            self.theme = s.theme;
+            self.apply_theme();
+        }
         self.log_reads = s.log_show_reads;
         self.merge_single = s.merge_single_view;
         self.terminal_command = s.terminal_command.clone();
@@ -4464,6 +4476,13 @@ impl App {
                 app.set_list_layout(l)
             })
         }));
+        // The theme (gitti: also in the View menu and its settings).
+        items.extend(gitti_core::theme_choice::ThemeChoice::ALL.into_iter().map(|t| {
+            use gitti_core::theme_choice::Frontend::Gitty;
+            PickItem::new(t.palette_label(self.theme, Gitty), t.description(Gitty), move |app: &mut App| {
+                app.set_theme(t)
+            })
+        }));
         // The sidebar's branch order and the multi-branch deletes (`app/branch_cmds.rs`).
         items.extend(self.branch_palette_items());
         items.extend([
@@ -4635,6 +4654,23 @@ impl App {
     pub fn toggle_syntax(&mut self) {
         self.opts.syntax = !self.opts.syntax;
         self.schedule_highlight();
+    }
+
+    /// Shows `theme` with the terminal's background for Auto (the colour depth stays).
+    pub fn apply_theme(&mut self) {
+        let shown = self.theme.resolve(self.term_bg);
+        if self.pal.appearance != shown {
+            self.pal = Palette::for_appearance(shown, self.pal.depth);
+        }
+    }
+
+    /// Palette "Auto / Light / Dark Theme" (stored, shared with gitti; gitti's System is
+    /// our Auto).
+    pub fn set_theme(&mut self, t: gitti_core::theme_choice::ThemeChoice) {
+        self.theme = t;
+        self.apply_theme();
+        let msg = t.chosen_message(self.pal.appearance, gitti_core::theme_choice::Frontend::Gitty);
+        self.set_info(msg);
     }
 
     /// Palette "… Commit List" (stored, shared with gitti); the next frame lays the rows

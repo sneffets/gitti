@@ -103,8 +103,13 @@ palette set it by hand.
 **gitty** is gitti's terminal sibling on the same core: the same graph, the same line staging,
 the same colours — and **the same shortcuts and shared settings**. Both apps bind one key
 table, and both read and write one settings database: view options, editor and terminal
-commands, keyboard layout, even the commit message you started typing (per worktree). Begin a
-commit in gitti, finish it in gitty in the terminal next to it. `?` shows the keys, `ctrl-p`
+commands, keyboard layout, the theme, even the commit message you started typing (per
+worktree). Begin a commit in gitti, finish it in gitty in the terminal next to it.
+
+**Light or dark**: both apps have a light and a dark theme (View menu, Settings ▸ Appearance,
+the palette). *System* follows the operating system's setting, also when it changes while
+gitti runs; gitty's *Auto* asks the terminal for its background colour at start (on Windows
+it goes by `COLORFGBG`) and stays dark when the terminal doesn't say. `?` shows the keys, `ctrl-p`
 finds every command.
 
 <p align="center">

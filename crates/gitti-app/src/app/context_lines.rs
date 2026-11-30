@@ -308,7 +308,7 @@ impl GittiApp {
         let (text, a, b) = line_part_range(raw, part, self.wrap(), MAX_LINE_CHARS);
         let styles = self
             .line_styles(src, &path, LineKind::Context, Some(old), Some(line))
-            .map(|st| segment_styles(raw, st, a, b))
+            .map(|st| segment_styles(raw, st, a, b, p.appearance))
             .unwrap_or_default();
         let sel = self
             .text_sel

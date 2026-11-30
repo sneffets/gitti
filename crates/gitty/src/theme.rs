@@ -1,5 +1,6 @@
-//! gitti's palette (dark bluish grey) as 24-bit terminal colours.
-//! Keep the values in sync with `gitti-app/src/theme.rs`.
+//! gitti's palettes (dark and light bluish grey) as 24-bit terminal colours.
+//! Keep the values in sync with `gitti-app/src/theme.rs` (and the syntax colours with
+//! `gitti-app/src/highlight.rs`).
 //!
 //! Terminals without 24-bit colour ([`ColorDepth`]) get every frame mapped after drawing
 //! ([`reduce`]): to the nearest xterm-256 colour, or with 16 colours to a fixed colour per
@@ -10,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use gitti_core::syntax::Category;
+pub use gitti_core::theme_choice::Appearance;
 use ratatui::buffer::Buffer;
 use ratatui::style::Color;
 
@@ -55,9 +57,31 @@ pub struct Palette {
     pub lanes: [Color; 8],
     /// What the terminal shows; frames are mapped down to it ([`reduce`]).
     pub depth: ColorDepth,
+    /// Which one this is (syntax colours, intra-line marks follow it).
+    pub appearance: Appearance,
 }
 
 impl Palette {
+    /// The palette for `a`, at the terminal's colour depth.
+    pub fn for_appearance(a: Appearance, depth: ColorDepth) -> Self {
+        let p = match a {
+            Appearance::Dark => Self::dark(),
+            Appearance::Light => Self::light(),
+        };
+        Self { depth, ..p }
+    }
+
+    pub fn is_dark(&self) -> bool {
+        self.appearance.is_dark()
+    }
+
+    /// The HSL lightness the intra-line marks add (dark) or take away (light) at `strength`
+    /// percent, as gitti.
+    pub fn intraline_lift(&self, strength: u32) -> f32 {
+        let lift = gitti_core::intraline::lift(strength);
+        if self.is_dark() { lift } else { -lift }
+    }
+
     pub fn dark() -> Self {
         Self {
             bg_toolbar: hex(0x1e252c),
@@ -102,6 +126,56 @@ impl Palette {
                 hex(0xe5737f),
             ],
             depth: ColorDepth::TrueColor,
+            appearance: Appearance::Dark,
+        }
+    }
+
+    /// The light palette, as gitti's `Palette::light`.
+    pub fn light() -> Self {
+        Self {
+            bg_toolbar: hex(0xdce3ea),
+            bg_sidebar: hex(0xe8edf2),
+            bg_list: hex(0xf3f6f9),
+            bg_list_selected: hex(0xcfdae6),
+            bg_diff: hex(0xfafbfc),
+            bg_section: hex(0xe6ebf0),
+            bg_file_header: hex(0xd2dce6),
+            bg_hunk_header: hex(0xe1e8ef),
+            bg_gutter: hex(0xedf1f5),
+            bg_added: hex(0xd2eee8),
+            bg_removed: hex(0xf6dce0),
+            bg_added_gutter: hex(0xbde3da),
+            bg_removed_gutter: hex(0xeec8ce),
+            bg_line_selected: hex(0xaecaee),
+            bg_modal: hex(0xf6f8fa),
+            border: hex(0xc2ccd6),
+            text: hex(0x29323c),
+            text_strong: hex(0x0f151c),
+            text_muted: hex(0x56616d),
+            text_faint: hex(0x818c99),
+            text_added: hex(0x0f312b),
+            text_removed: hex(0x3c1118),
+            accent: hex(0x2d6cbc),
+            accent_text: hex(0xffffff),
+            danger: hex(0xbf3644),
+            warning: hex(0x9c6400),
+            success: hex(0x2a8047),
+            tag: hex(0x946200),
+            remote: hex(0x596677),
+            compare: hex(0x7449c0),
+            bg_compare: hex(0xe4daf5),
+            lanes: [
+                hex(0x2d6cbc),
+                hex(0xbf3f7c),
+                hex(0x2a8047),
+                hex(0xb8620f),
+                hex(0x7449c0),
+                hex(0x10808f),
+                hex(0x8a7600),
+                hex(0xbf3644),
+            ],
+            depth: ColorDepth::TrueColor,
+            appearance: Appearance::Light,
         }
     }
 
@@ -144,10 +218,63 @@ impl Palette {
         v
     }
 
-    /// The palette's roles in 16 colours (same field order as [`Self::colors`]). Dark
-    /// backgrounds are black, the bright background variants are avoided where the
+    /// The palette's roles in 16 colours (same field order as [`Self::colors`]).
+    fn ansi16(a: Appearance) -> Vec<Color> {
+        match a {
+            Appearance::Dark => Self::ansi16_dark(),
+            Appearance::Light => Self::ansi16_light(),
+        }
+    }
+
+    /// Light: backgrounds white / grey, text black, the marks in the bright colours.
+    fn ansi16_light() -> Vec<Color> {
+        use Color::*;
+        vec![
+            Gray,         // bg_toolbar
+            White,        // bg_sidebar
+            White,        // bg_list
+            LightBlue,    // bg_list_selected
+            White,        // bg_diff
+            Gray,         // bg_section
+            Gray,         // bg_file_header
+            Gray,         // bg_hunk_header
+            White,        // bg_gutter
+            LightGreen,   // bg_added
+            LightRed,     // bg_removed
+            LightGreen,   // bg_added_gutter
+            LightRed,     // bg_removed_gutter
+            LightBlue,    // bg_line_selected
+            White,        // bg_modal
+            Gray,         // border
+            Black,        // text
+            Black,        // text_strong
+            DarkGray,     // text_muted
+            DarkGray,     // text_faint
+            Black,        // text_added
+            Black,        // text_removed
+            Blue,         // accent
+            White,        // accent_text
+            Red,          // danger
+            Yellow,       // warning
+            Green,        // success
+            Yellow,       // tag
+            DarkGray,     // remote
+            Magenta,      // compare
+            LightMagenta, // bg_compare
+            Blue,         // lanes
+            Magenta,
+            Green,
+            Yellow,
+            Magenta,
+            Cyan,
+            Yellow,
+            Red,
+        ]
+    }
+
+    /// Dark: backgrounds black, the bright background variants avoided where the
     /// difference matters (the linux console has only 8 background colours).
-    fn ansi16() -> Vec<Color> {
+    fn ansi16_dark() -> Vec<Color> {
         use Color::*;
         vec![
             Black,        // bg_toolbar
@@ -196,20 +323,22 @@ impl Palette {
         self.lanes[color as usize % self.lanes.len()]
     }
 
-    /// Syntax colours: gpui-component's default dark highlight theme, which gitti uses.
+    /// Syntax colours, as gitti's (`highlight::syntax_hex`): dark = gpui-component's
+    /// default dark highlight theme, light = darker tones of the same hues.
     pub fn syntax(&self, c: Category) -> Option<Color> {
-        Some(match c {
-            Category::Comment => hex(0x9d9d9d),
-            Category::String => hex(0xa3e09f),
-            Category::Keyword => hex(0x87b1f6),
-            Category::Function => hex(0xb3c5f3),
-            Category::Type => hex(0xcba6f7),
-            Category::Number | Category::Constant | Category::Heading => hex(0xcc9e00),
-            Category::Property => hex(0xbcc4e0),
-            Category::Tag => hex(0x419cff),
-            Category::Attribute => hex(0x7faef9),
-            Category::Operator | Category::Punctuation => return None,
-        })
+        let pick = |d: u32, l: u32| Some(hex(if self.is_dark() { d } else { l }));
+        match c {
+            Category::Comment => pick(0x9d9d9d, 0x6a737d),
+            Category::String => pick(0xa3e09f, 0x1f7a33),
+            Category::Keyword => pick(0x87b1f6, 0x1d5bb8),
+            Category::Function => pick(0xb3c5f3, 0x3a4fa8),
+            Category::Type => pick(0xcba6f7, 0x8338bd),
+            Category::Number | Category::Constant | Category::Heading => pick(0xcc9e00, 0x925c00),
+            Category::Property => pick(0xbcc4e0, 0x3b5578),
+            Category::Tag => pick(0x419cff, 0x1560c4),
+            Category::Attribute => pick(0x7faef9, 0x2c66ab),
+            Category::Operator | Category::Punctuation => None,
+        }
     }
 }
 
@@ -343,14 +472,17 @@ fn indexed_lightness(i: u8) -> u8 {
     }
 }
 
-/// The dark palette's colours → their 16-colour role (the first role wins for colours
-/// shared by several).
+/// Both palettes' colours → their 16-colour role (the first role wins for colours shared
+/// by several; the dark and the light palette share none).
 fn roles16() -> &'static HashMap<Color, Color> {
     static ROLES: OnceLock<HashMap<Color, Color>> = OnceLock::new();
     ROLES.get_or_init(|| {
         let mut m = HashMap::new();
-        for (from, to) in Palette::dark().colors().into_iter().zip(Palette::ansi16()) {
-            m.entry(from).or_insert(to);
+        for a in [Appearance::Dark, Appearance::Light] {
+            let p = Palette::for_appearance(a, ColorDepth::TrueColor);
+            for (from, to) in p.colors().into_iter().zip(Palette::ansi16(a)) {
+                m.entry(from).or_insert(to);
+            }
         }
         m
     })
@@ -497,7 +629,37 @@ mod tests {
         assert_eq!(m(p.syntax(Category::Comment).unwrap()), Color::Gray);
         // Non-RGB colours pass through.
         assert_eq!(m(Color::Reset), Color::Reset);
-        assert_eq!(Palette::dark().colors().len(), Palette::ansi16().len());
+        assert_eq!(Palette::dark().colors().len(), Palette::ansi16(Appearance::Dark).len());
+        assert_eq!(Palette::light().colors().len(), Palette::ansi16(Appearance::Light).len());
+    }
+
+    /// Light in 16 colours: white backgrounds, black text, the marks bright.
+    #[gitti_test::test]
+    fn light_palette_in_16_colours() {
+        let p = Palette::light();
+        let m = |c| ColorDepth::Ansi16.map(c);
+        assert_eq!(m(p.bg_list), Color::White);
+        assert_eq!(m(p.text), Color::Black);
+        assert_eq!(m(p.bg_added), Color::LightGreen);
+        assert_eq!(m(p.bg_removed), Color::LightRed);
+        assert_eq!(m(p.bg_list_selected), Color::LightBlue);
+    }
+
+    /// The palettes share no colour (the 16-colour roles are looked up by colour), and the
+    /// light one keeps its row backgrounds apart in 256 colours too.
+    #[gitti_test::test]
+    fn light_palette_is_its_own() {
+        let dark = Palette::dark().colors();
+        let light = Palette::light();
+        assert!(light.colors().iter().all(|c| !dark.contains(c)));
+        let m = |c| ColorDepth::Ansi256.map(c);
+        let rows = [light.bg_list, light.bg_list_selected, light.bg_added, light.bg_removed, light.bg_line_selected];
+        for (i, a) in rows.iter().enumerate() {
+            for b in &rows[i + 1..] {
+                assert_ne!(m(*a), m(*b), "{a:?} / {b:?}");
+            }
+        }
+        assert_ne!(m(light.text), m(light.bg_list));
     }
 
     #[gitti_test::test]

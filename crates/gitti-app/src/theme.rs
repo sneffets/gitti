@@ -1,4 +1,5 @@
-//! Our own palette (dark bluish grey) and persisted user settings.
+//! Our own palettes (dark and light bluish grey, [`Palette::for_appearance`]) and persisted
+//! user settings.
 
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
@@ -46,9 +47,34 @@ pub struct Palette {
     pub compare: Hsla,
     pub bg_compare: Hsla,
     pub lanes: [Hsla; 8],
+    /// Default / secondary buttons under the mouse (gpui-component's `button_hover`).
+    pub button_hover: Hsla,
+    /// Which one this is: syntax colours ([`crate::highlight::syntax_style`]), intra-line
+    /// marks (lighter on dark, darker on light) and the component theme follow it.
+    pub appearance: Appearance,
 }
 
+pub use gitti_core::theme_choice::{Appearance, ThemeChoice};
+
 impl Palette {
+    pub fn for_appearance(a: Appearance) -> Self {
+        match a {
+            Appearance::Dark => Self::dark(),
+            Appearance::Light => Self::light(),
+        }
+    }
+
+    pub fn is_dark(&self) -> bool {
+        self.appearance.is_dark()
+    }
+
+    /// The HSL lightness the intra-line marks add (dark) or take away (light) at `strength`
+    /// percent (`gitti_core::intraline::lift`).
+    pub fn intraline_lift(&self, strength: u32) -> f32 {
+        let lift = gitti_core::intraline::lift(strength);
+        if self.is_dark() { lift } else { -lift }
+    }
+
     pub fn dark() -> Self {
         Self {
             bg_toolbar: rgb_hex(0x1e252c),
@@ -95,6 +121,61 @@ impl Palette {
                 rgb_hex(0xe5d06f),
                 rgb_hex(0xe5737f),
             ],
+            button_hover: rgb_hex(0x6b8190),
+            appearance: Appearance::Dark,
+        }
+    }
+
+    /// The light palette: the dark one's bluish greys, light. Keep in sync with gitty's
+    /// `Palette::light` (`gitty/src/theme.rs`).
+    pub fn light() -> Self {
+        Self {
+            bg_toolbar: rgb_hex(0xdce3ea),
+            bg_sidebar: rgb_hex(0xe8edf2),
+            bg_list: rgb_hex(0xf3f6f9),
+            bg_list_hover: rgb_hex(0xe4eaf0),
+            bg_list_selected: rgb_hex(0xcfdae6),
+            bg_diff: rgb_hex(0xfafbfc),
+            bg_section: rgb_hex(0xe6ebf0),
+            bg_file_header: rgb_hex(0xd2dce6),
+            bg_hunk_header: rgb_hex(0xe1e8ef),
+            bg_hunk_gap: rgb_hex(0xebeff3),
+            bg_gutter: rgb_hex(0xedf1f5),
+            bg_added: rgb_hex(0xd2eee8),
+            bg_removed: rgb_hex(0xf6dce0),
+            bg_added_gutter: rgb_hex(0xbde3da),
+            bg_removed_gutter: rgb_hex(0xeec8ce),
+            bg_line_selected: rgb_hex(0xaecaee),
+            text_selection: rgb_hex(0x3d7fe0).opacity(0.30),
+            bg_modal: rgb_hex(0xf6f8fa),
+            border: rgb_hex(0xc2ccd6),
+            text: rgb_hex(0x29323c),
+            text_strong: rgb_hex(0x0f151c),
+            text_muted: rgb_hex(0x56616d),
+            text_faint: rgb_hex(0x818c99),
+            text_added: rgb_hex(0x0f312b),
+            text_removed: rgb_hex(0x3c1118),
+            accent: rgb_hex(0x2d6cbc),
+            accent_text: rgb_hex(0xffffff),
+            danger: rgb_hex(0xbf3644),
+            warning: rgb_hex(0x9c6400),
+            success: rgb_hex(0x2a8047),
+            tag: rgb_hex(0x946200),
+            remote: rgb_hex(0x596677),
+            compare: rgb_hex(0x7449c0),
+            bg_compare: rgb_hex(0xe4daf5),
+            lanes: [
+                rgb_hex(0x2d6cbc),
+                rgb_hex(0xbf3f7c),
+                rgb_hex(0x2a8047),
+                rgb_hex(0xb8620f),
+                rgb_hex(0x7449c0),
+                rgb_hex(0x10808f),
+                rgb_hex(0x8a7600),
+                rgb_hex(0xbf3644),
+            ],
+            button_hover: rgb_hex(0xbccad8),
+            appearance: Appearance::Light,
         }
     }
 }
@@ -112,7 +193,14 @@ pub const BADGE_RADIUS: Rems = Rems(0.125);
 /// theme uses near-black hover / pressed colours, which are invisible on our blue-grey
 /// panels — buttons felt dead.
 pub fn apply_to_components(p: &Palette, cx: &mut App) {
-    gpui_kit::component::Theme::update(cx, |t| {
+    use gpui_kit::component::{Theme, ThemeMode};
+    // The kit's own light / dark theme first (inputs, scrollbars, the editor's highlight
+    // theme), then our colours over it.
+    let mode = if p.is_dark() { ThemeMode::Dark } else { ThemeMode::Light };
+    if Theme::global(cx).mode != mode {
+        Theme::change(mode, None, cx);
+    }
+    Theme::update(cx, |t| {
         // Square corners on every kit component: buttons, inputs, popup / context /
         // menu-bar menus, tooltips, checkboxes, kbd chips; `radius_full` (switch thumbs,
         // dots) follows a zero `radius` too.
@@ -120,15 +208,15 @@ pub fn apply_to_components(p: &Palette, cx: &mut App) {
         t.radius_lg = px(0.);
         let c = &mut t.colors;
         // Ghost buttons hover with `accent` at 50 %, menus highlight items with it.
-        c.accent = p.text_strong.opacity(0.38);
+        c.accent = p.text_strong.opacity(if p.is_dark() { 0.38 } else { 0.16 });
         c.accent_foreground = p.text_strong;
         // Pressed ghost / default buttons.
         c.button_active = p.accent.opacity(0.55);
         c.button = p.bg_file_header;
-        c.button_hover = rgb_hex(0x6b8190);
+        c.button_hover = p.button_hover;
         c.button_foreground = p.text_strong;
         c.secondary = p.bg_file_header;
-        c.secondary_hover = rgb_hex(0x6b8190);
+        c.secondary_hover = p.button_hover;
         c.secondary_active = p.accent.opacity(0.55);
         c.secondary_foreground = p.text_strong;
         c.popover = p.bg_modal;
@@ -142,6 +230,59 @@ pub fn apply_to_components(p: &Palette, cx: &mut App) {
         ht.style.editor_active_line_number = Some(p.text_strong);
         t.highlight_theme = std::sync::Arc::new(ht);
     });
+}
+
+/// The theme setting the app shows (a global; [`apply_theme`] keeps it and the palette in
+/// step).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ThemeState {
+    pub choice: ThemeChoice,
+}
+
+impl Global for ThemeState {}
+
+/// The OS appearance as a palette choice (vibrant variants are plain light / dark).
+pub fn appearance_of(a: WindowAppearance) -> Appearance {
+    match a {
+        WindowAppearance::Light | WindowAppearance::VibrantLight => Appearance::Light,
+        WindowAppearance::Dark | WindowAppearance::VibrantDark => Appearance::Dark,
+    }
+}
+
+/// Shows `choice`: the palette for it (with System the OS appearance, `window`'s when given
+/// — on Linux the window knows it better than the app), the component theme over it, and
+/// on macOS the window frames forced to match (System: they follow the OS again). Every
+/// window is redrawn when the palette changed. Called at start, when the setting changes
+/// and when the OS appearance changes ([`on_system_appearance_changed`]).
+pub fn apply_theme(choice: ThemeChoice, window: Option<&Window>, cx: &mut App) {
+    let system = appearance_of(window.map_or_else(|| cx.window_appearance(), |w| w.appearance()));
+    let shown = choice.resolve(Some(system));
+    let before = cx.try_global::<ThemeState>().copied();
+    if before.map(|s| s.choice) != Some(choice) {
+        cx.set_window_appearance(match choice {
+            ThemeChoice::System => None,
+            ThemeChoice::Light => Some(WindowAppearance::Light),
+            ThemeChoice::Dark => Some(WindowAppearance::Dark),
+        });
+        cx.set_global(ThemeState { choice });
+    }
+    if cx.try_global::<Palette>().map(|p| p.appearance) != Some(shown) {
+        let p = Palette::for_appearance(shown);
+        apply_to_components(&p, cx);
+        cx.set_global(p);
+        cx.refresh_windows();
+    }
+}
+
+/// The OS switched between light and dark: followed when the theme is System.
+pub fn on_system_appearance_changed(window: &Window, cx: &mut App) {
+    // Before the first `apply_theme` (headless tests) nothing was chosen yet.
+    let Some(choice) = cx.try_global::<ThemeState>().map(|s| s.choice) else {
+        return;
+    };
+    if choice == ThemeChoice::System {
+        apply_theme(choice, Some(window), cx);
+    }
 }
 
 pub trait PaletteExt {
@@ -217,6 +358,9 @@ pub struct Settings {
     pub diff_font_size: f32,
     /// Text edge smoothing: system / subpixel (ClearType) / grayscale.
     pub text_antialiasing: TextAntialiasing,
+    /// Light or dark colours, or like the OS (shared with gitty, whose System is its
+    /// terminal's background).
+    pub theme: ThemeChoice,
     pub topo_order: bool,
     /// Soft-wrap long lines in the diff view.
     pub wrap_lines: bool,
@@ -269,6 +413,7 @@ impl Default for Settings {
             ui_font_size: DEFAULT_UI_FONT,
             diff_font_size: DEFAULT_DIFF_FONT,
             text_antialiasing: TextAntialiasing::System,
+            theme: ThemeChoice::System,
             topo_order: true,
             wrap_lines: false,
             syntax_highlight: true,
@@ -421,8 +566,61 @@ pub fn mono_font() -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::Settings;
+    use super::{Appearance, Palette, Settings};
+    use gpui_kit::Hsla;
     use gitti_core::store::{PaneLayout, SharedSettings};
+
+    #[gitti_test::test]
+    fn both_palettes_keep_text_readable() {
+        // WCAG contrast ratio of two colours.
+        fn lum(c: Hsla) -> f32 {
+            let c = c.to_rgb();
+            let f = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+            0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+        }
+        fn ratio(a: Hsla, b: Hsla) -> f32 {
+            let (x, y) = (lum(a), lum(b));
+            (x.max(y) + 0.05) / (x.min(y) + 0.05)
+        }
+        for p in [Palette::dark(), Palette::light()] {
+            let name = if p.is_dark() { "dark" } else { "light" };
+            for (bg, what) in [
+                (p.bg_list, "list"),
+                (p.bg_sidebar, "sidebar"),
+                (p.bg_diff, "diff"),
+                (p.bg_list_selected, "selected row"),
+                (p.bg_modal, "dialog"),
+                (p.bg_toolbar, "toolbar"),
+            ] {
+                let r = ratio(p.text, bg);
+                assert!(r >= 4.5, "{name}: text on {what}: {r:.2}");
+                let r = ratio(p.text_muted, bg);
+                assert!(r >= 3., "{name}: muted text on {what}: {r:.2}");
+            }
+            for (fg, bg, what) in [
+                (p.text_added, p.bg_added, "added"),
+                (p.text_removed, p.bg_removed, "removed"),
+                (p.text_strong, p.bg_line_selected, "selected line"),
+                (p.accent_text, p.accent, "accent"),
+            ] {
+                let r = ratio(fg, bg);
+                assert!(r >= 4.5, "{name}: {what}: {r:.2}");
+            }
+            if !p.is_dark() {
+                for c in [p.accent, p.danger, p.warning, p.success, p.tag, p.compare] {
+                    let r = ratio(c, p.bg_list);
+                    assert!(r >= 3., "light: {c:?} on the list: {r:.2}");
+                }
+                use gitti_core::syntax::Category as C;
+                for c in [C::Comment, C::String, C::Keyword, C::Function, C::Type, C::Number, C::Property, C::Tag, C::Attribute] {
+                    if let Some(hex) = crate::highlight::syntax_hex(c, Appearance::Light) {
+                        let r = ratio(gpui_kit::rgb(hex).into(), p.bg_added);
+                        assert!(r >= 3., "light: syntax {c:?} on an added line: {r:.2}");
+                    }
+                }
+            }
+        }
+    }
 
     #[gitti_test::test]
     fn shared_settings_match_gitti_settings() {

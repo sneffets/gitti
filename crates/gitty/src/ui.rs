@@ -2879,10 +2879,11 @@ fn draw_diff_row(
             }
             spans.push(Span::styled(text.get(at..).unwrap_or("").to_string(), Style::new().fg(fg)));
             put(buf, tx, y, tw, spans);
-            // Intra-line diff: the changed characters get a lighter background and text
-            // (as gitti; `intraline_strength`, 0 = off), in the diff's whitespace mode.
+            // Intra-line diff: the changed characters get a lighter (light palette: darker)
+            // background and text (as gitti; `intraline_strength`, 0 = off), in the diff's
+            // whitespace mode.
             let strength = app.opts.intraline_strength;
-            let lift = gitti_core::intraline::lift(strength);
+            let lift = app.pal.intraline_lift(strength);
             let ranges = app
                 .file_diff(src, file)
                 .and_then(|f| f.hunks.get(hunk))
@@ -4342,7 +4343,8 @@ fn word_wrap(line: &str, cols: usize) -> Vec<String> {
 }
 
 
-/// `c` with its HSL lightness raised by `lift` (intra-line marks); non-RGB colours stay.
+/// `c` with its HSL lightness raised by `lift` (intra-line marks; negative: darker);
+/// non-RGB colours stay.
 fn lighten(c: Color, lift: f32) -> Color {
     match c {
         Color::Rgb(r, g, b) => {

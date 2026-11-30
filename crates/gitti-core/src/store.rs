@@ -161,6 +161,8 @@ pub struct SharedSettings {
     pub changes_as_tree: bool,
     /// How that tree is drawn (`rows::TreeStyle`).
     pub tree_style: crate::rows::TreeStyle,
+    /// Light or dark colours, or like the system (gitty: the terminal's background).
+    pub theme: crate::theme_choice::ThemeChoice,
 }
 
 impl Default for SharedSettings {
@@ -185,6 +187,7 @@ impl Default for SharedSettings {
             remote_branch_sort: crate::branch_order::BranchSort::Name,
             changes_as_tree: false,
             tree_style: crate::rows::TreeStyle::Indented,
+            theme: crate::theme_choice::ThemeChoice::System,
         }
     }
 }

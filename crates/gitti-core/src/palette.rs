@@ -95,6 +95,10 @@ pub const MENU_COMMANDS: &[MenuCommand] = &[
     both("CommitListAuto", "Auto Commit List Layout"),
     both("CommitListOneLine", "One-Line Commit List"),
     both("CommitListTwoLines", "Two-Line Commit List"),
+    // The theme (`theme_choice::ThemeChoice::label`; gitty's System is "Auto").
+    both("ThemeSystem", "Auto Theme"),
+    both("ThemeLight", "Light Theme"),
+    both("ThemeDark", "Dark Theme"),
     // The sidebar's branch order (`branch_order::BranchSort::label`).
     both("SortBranchesByName", "Sort Branches by Name"),
     both("SortBranchesByDate", "Sort Branches by Last Commit Date"),
