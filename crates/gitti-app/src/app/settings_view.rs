@@ -414,31 +414,26 @@ impl GittiApp {
     fn settings_diff(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let s = &self.settings;
         vec![
-            setting_row(
+            shared_row(
                 p,
-                "Ignore whitespace changes",
-                "git diff -w. Staging hunks/lines then stages only the visible changes (⌘⇧W).",
+                "ignore_whitespace",
+                "Key: ⌘⇧W.",
                 switch(p, "sw-ws", s.ignore_whitespace, cx, |this, w, cx| {
                     this.toggle_whitespace(w, cx)
                 }),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Wrap long lines",
-                "Soft-wrap at word boundaries instead of cutting lines off (⌥Z).",
+                "wrap_lines",
+                "Key: ⌥Z.",
                 switch(p, "sw-wrap", s.wrap_lines, cx, |this, _, cx| {
                     this.toggle_wrap(cx)
                 }),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Context lines",
-                &format!(
-                    "Unchanged lines shown around each change, up to {} (more: \"show more \
-                     lines\" in the diff, or Show Whole File). The working directory keeps at \
-                     least 1 so line staging works. Shared with gitty.",
-                    gitti_core::repo::DiffOptions::MAX_CONTEXT
-                ),
+                "diff_context",
+                "",
                 stepper(
                     p,
                     "ctx",
@@ -447,21 +442,18 @@ impl GittiApp {
                     |this, d, w, cx| this.step_context_lines(d as i32, w, cx),
                 ),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Syntax highlighting",
-                "Tree-sitter highlighting of the complete old and new file versions (⇧Y, View ▸ \
-                 Syntax Highlighting in Diffs). Shared with gitty.",
+                "syntax_highlight",
+                "Key: ⇧Y, View ▸ Syntax Highlighting in Diffs.",
                 switch(p, "sw-syntax", s.syntax_highlight, cx, |this, _, cx| {
                     this.toggle_syntax(cx)
                 }),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Highlight changed characters",
-                "How much the changed part of a similar - / + line pair is lightened (and its \
-                 text with it), in percent; 0 = off. With ignore whitespace on, whitespace \
-                 changes are not marked. Shared with gitty.",
+                "intraline_strength",
+                "",
                 stepper(
                     p,
                     "intraline",
@@ -470,29 +462,24 @@ impl GittiApp {
                     |this, d, _, cx| this.step_intraline_strength(d as i32, cx),
                 ),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Merge editor: show only the result",
-                "The merge editor opens with the result alone; ours and theirs fold to a bar \
-                 above it that opens them again. The merge editor's Split / Single switch (⌥V) \
-                 changes this too. Shared with gitty (v in its merge view).",
+                "merge_single_view",
+                "Key there: ⌥V (gitty: v in its merge view).",
                 switch(p, "sw-merge-single", s.merge_single_view, cx, |this, _, cx| {
                     this.toggle_merge_single_view(cx)
                 }),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Changes as a tree of folders",
-                "Every diff (working directory, commits, comparisons, stashes) lists its files \
-                 under folder rows that fold; the folder of the top row stays on top while \
-                 scrolling. View ▸ Show Changes as Tree. Shared with gitty.",
+                "changes_as_tree",
+                "View ▸ Show Changes as Tree.",
                 switch(p, "sw-tree", s.changes_as_tree, cx, |this, _, cx| this.toggle_changes_tree(cx)),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Tree with path headers (experiment)",
-                "Folder rows drawn like file headers, each file by its name where it starts in \
-                 the whole path. Off: folders as bars, files indented. Shared with gitty.",
+                "tree_style",
+                "",
                 switch(
                     p,
                     "sw-tree-style",
@@ -509,16 +496,12 @@ impl GittiApp {
         let s = &self.settings;
         let editor = gitti_core::editor::effective_now(&s.editor_command, false);
         let mut rows = vec![
-            setting_row(
+            shared_row(
                 p,
-                "Editor",
+                "editor_command",
                 &format!(
-                    "Command for \"Open in Editor\" (diff context menu, O). {{file}} and \
-                     {{line}} are replaced, e.g. subl {{file}}:{{line}} · code -g \
-                     {{file}}:{{line}} · ghostty -e nvim +{{line}} {{file}}. Known editors (code, \
-                     subl, zed, nvim, …) also work without placeholders; empty = $VISUAL / \
-                     $EDITOR as git uses them, else the system's default app. Shared with \
-                     gitty. {}",
+                    "From the diff's context menu or O; a terminal editor needs a terminal: \
+                     ghostty -e nvim +{{line}} {{file}}. {}",
                     editor.description()
                 ),
                 div()
@@ -549,11 +532,10 @@ impl GittiApp {
         if let Some(note) = spell_env_note() {
             rows.push(env_note(p, "setting:spell-env", note));
         }
-        rows.push(setting_row(
+        rows.push(shared_row(
             p,
-            "Custom commands",
-            "Your own commands for the Repository menu and the palette (Repository ▸ Custom \
-             Commands…), for every repository or only this one.",
+            "custom_commands",
+            "Repository ▸ Custom Commands….",
             Button::new("custom-commands")
                 .label("Manage…")
                 .sm()
@@ -582,13 +564,10 @@ impl GittiApp {
             )),
             None => det.problem(command, &gitti_core::terminal::SystemHost),
         };
-        let mut rows = vec![setting_row(
+        let mut rows = vec![shared_row(
             p,
-            "Terminal",
-            &format!(
-                "\"Open in Terminal\" (Repository menu, worktrees, submodules) opens it in that \
-                 folder. {runs}. Shared with gitty."
-            ),
+            "terminal_command",
+            &format!("From the Repository menu. {runs}."),
             div()
                 .probe("setting:terminal")
                 .child(
@@ -745,52 +724,22 @@ impl GittiApp {
         let local_sort = sort(false, s.branch_sort, cx);
         let remote_sort = sort(true, s.remote_branch_sort, cx);
         vec![
-            choice_row(
+            shared_choice_row(p, "topo_order", "Key: ⌘T.", order),
+            shared_choice_row(p, "commit_list_layout", "View ▸ … Commit List.", layout),
+            shared_row(
                 p,
-                "Commit order",
-                "Topological keeps branches together (like git log --graph); date sorts \
-                 strictly by commit time (⌘T). Shared with gitty.",
-                order,
-            ),
-            choice_row(
-                p,
-                "Commit list rows",
-                "Subject, author and date in one row, or the subject on a line of its own with \
-                 badges, author and date below it. By width: two lines when the list is narrow \
-                 (View ▸ … Commit List). Shared with gitty, where By width keeps one line and \
-                 drops the author column.",
-                layout,
-            ),
-            setting_row(
-                p,
-                "Sidebar",
-                "Branches, remotes, tags and stashes on the left (View ▸ Toggle Sidebar). Shared \
-                 with gitty.",
+                "show_sidebar",
+                "View ▸ Toggle Sidebar.",
                 switch(p, "sw-sidebar", s.show_sidebar, cx, |this, w, cx| {
                     this.toggle_sidebar(w, cx)
                 }),
             ),
-            choice_row(
+            shared_choice_row(p, "branch_sort", "", local_sort),
+            shared_choice_row(p, "remote_branch_sort", "", remote_sort),
+            shared_row(
                 p,
-                "Branch order",
-                "BRANCHES in the sidebar: by name, newest last commit first, or the ones you \
-                 checked out last first. Pinned branches stay on top. Shared with gitty.",
-                local_sort,
-            ),
-            choice_row(
-                p,
-                "Remote branch order",
-                "REMOTES in the sidebar: by name or newest last commit first. Shared with gitty.",
-                remote_sort,
-            ),
-            setting_row(
-                p,
-                "Show the main worktree when it is the only one",
-                &format!(
-                    "The repository's folder under WORKTREES also without linked worktrees, for \
-                     its menu: Copy Path, Copy SHA, Open in Terminal, Reveal in {}.",
-                    gitti_core::desktop::file_manager_name()
-                ),
+                "show_main_worktree_alone",
+                "",
                 switch(p, "sw-main-wt", s.show_main_worktree_alone, cx, |this, _, cx| {
                     this.toggle_main_worktree_alone(cx)
                 }),
@@ -803,30 +752,26 @@ impl GittiApp {
         let s = &self.settings;
         let file = self.repo.as_ref().and_then(|r| r.command_log().file());
         let mut rows = vec![
-            setting_row(
+            shared_row(
                 p,
-                "Show command log panel",
-                "Every git command gitti runs, with duration, exit code and output (⌘⇧L). \
-                 Shared with gitty.",
+                "show_git_log",
+                "Key: ⌘⇧L.",
                 switch(p, "sw-log", s.show_git_log, cx, |this, _, cx| {
                     this.toggle_git_log(cx)
                 }),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Also list read-only commands",
-                "Queries such as status, diff and log next to the commands that change \
-                 something. Shared with gitty.",
+                "log_show_reads",
+                "",
                 switch(p, "sw-reads", s.log_show_reads, cx, |this, _, cx| {
                     this.update_settings(cx, |s| s.log_show_reads = !s.log_show_reads)
                 }),
             ),
-            setting_row(
+            shared_row(
                 p,
-                "Save log to disk",
-                "One JSON-lines file per repository, written by gitti and gitty alike; the last \
-                 entries are shown again after a restart. Off: nothing more is written, the \
-                 file written so far stays.",
+                "persist_git_log",
+                "",
                 switch(p, "sw-persist", s.persist_git_log, cx, |this, _, cx| {
                     this.update_settings(cx, |s| s.persist_git_log = !s.persist_git_log);
                     this.apply_log_persistence();
@@ -983,11 +928,7 @@ impl GittiApp {
             format!("{} / {}", key(l, next), key(l, prev))
         };
         let description = if current == KeyboardLayout::Us {
-            "Shortcuts are written for a US keyboard. Pick yours and the ones it can't type \
-             without AltGr / Option (the brackets: next / previous file, tab) move to keys it \
-             has; everything else stays, and menus, palette and this list show the new keys. \
-             Shared with gitty."
-                .to_string()
+            shared_text("keyboard_layout", "").1
         } else {
             let us = KeyboardLayout::Us;
             let (tab_next, tab_prev) = ("secondary-shift-]", "secondary-shift-[");
@@ -1260,6 +1201,37 @@ pub(super) fn setting_row(p: &Palette, title: &str, description: &str, control: 
         )
         .child(div().flex_none().child(control))
         .into_any_element()
+}
+
+/// A shared setting's title and description as gitty's Settings… shows them
+/// (`gitti_core::settings_rows`), then gitti's `extra` (its keys, menu path) and "Shared
+/// with gitty.".
+pub(super) fn shared_text(id: &str, extra: &str) -> (&'static str, String) {
+    let row = gitti_core::settings_rows::row_of(id);
+    let mut text = row.text();
+    if !extra.is_empty() {
+        text.push(' ');
+        text.push_str(extra);
+    }
+    text.push_str(" Shared with gitty.");
+    (row.title, text)
+}
+
+/// [`setting_row`] of a shared setting ([`shared_text`]).
+pub(super) fn shared_row(p: &Palette, id: &str, extra: &str, control: AnyElement) -> AnyElement {
+    let (title, text) = shared_text(id, extra);
+    setting_row(p, title, &text, control)
+}
+
+/// [`choice_row`] of a shared setting ([`shared_text`]).
+fn shared_choice_row(
+    p: &Palette,
+    id: &str,
+    extra: &str,
+    choices: impl IntoIterator<Item = AnyElement>,
+) -> AnyElement {
+    let (title, text) = shared_text(id, extra);
+    choice_row(p, title, &text, choices)
 }
 
 /// A setting with a few choices: title and description, the choices below them (as the

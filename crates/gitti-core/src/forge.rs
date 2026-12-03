@@ -491,6 +491,12 @@ pub fn describe_host(entry: &HostEntry) -> String {
     format!("{what} — {how}")
 }
 
+/// What both apps say while no self-hosted server is known.
+pub const NO_KNOWN_HOSTS: &str = "No known servers yet. When \"Get Signing Keys from the Remote's \
+                                  Server…\" meets a self-hosted server, what it is (GitLab, Gitea, \
+                                  …) is found out or asked once and kept, for every repository, \
+                                  in gitti and gitty.";
+
 /// What Forget does with a known server, for the row / palette detail.
 pub const FORGET_HOST_EFFECT: &str = "Forget it and the next \"Get Signing Keys from the Remote's \
                                        Server…\" asks the server (or you) again.";

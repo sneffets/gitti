@@ -12,7 +12,7 @@ use gpui_kit::*;
 
 use super::GittiApp;
 use super::picker::{PickerItem, item};
-use super::settings_view::setting_row;
+use super::settings_view::{setting_row, shared_row, shared_text};
 use crate::ResetPaneSizes;
 use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
@@ -96,12 +96,10 @@ impl GittiApp {
 
     /// Settings ▸ History & Sidebar ▸ Pane sizes.
     pub(super) fn settings_pane_sizes_row(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        setting_row(
+        shared_row(
             p,
-            "Pane sizes",
-            "The sidebar, commit list and git log panel as you dragged their edges — one \
-             arrangement for every repository, shared with gitty. Reset: back to the default \
-             sizes (View ▸ Reset Pane Sizes).",
+            "pane_sizes",
+            "View ▸ Reset Pane Sizes.",
             Button::new("reset-panes")
                 .label("Reset")
                 .sm()
@@ -115,15 +113,11 @@ impl GittiApp {
     /// servers", each entry with what it does and its Forget.
     pub(super) fn settings_memory_rows(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mem = &self.settings_memory;
+        let (title, text) = shared_text("remembered", "");
         let mut rows = vec![heading(
             p,
-            "Remembered for this repository",
-            if mem.remembered.is_empty() {
-                remembered::NOTHING
-            } else {
-                "Choices gitti and gitty keep for this repository in their own settings (not \
-                 in git's config); each changes what an action does without asking."
-            },
+            title,
+            if mem.remembered.is_empty() { remembered::NOTHING } else { &text },
         )];
         for r in &mem.remembered {
             let kind = r.kind;
@@ -140,17 +134,11 @@ impl GittiApp {
                     .into_any_element(),
             ));
         }
+        let (title, text) = shared_text("known_servers", "");
         rows.push(heading(
             p,
-            "Known servers",
-            if mem.hosts.is_empty() {
-                "None yet. When \"Get Signing Keys from the Remote's Server…\" meets a \
-                 self-hosted server, what it is (GitLab, Gitea, …) is found out or asked once \
-                 and kept here, for every repository and gitty."
-            } else {
-                "Self-hosted servers whose kind was found out or asked for \"Get Signing Keys \
-                 from the Remote's Server…\" — for every repository, shared with gitty."
-            },
+            title,
+            if mem.hosts.is_empty() { gitti_core::forge::NO_KNOWN_HOSTS } else { &text },
         ));
         for (i, (host, entry)) in mem.hosts.iter().enumerate() {
             let id = SharedString::from(format!("forget-host-{i}"));

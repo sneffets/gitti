@@ -80,6 +80,7 @@ mod subtrees;
 mod terminal;
 mod editor_choice;
 mod remembered;
+mod settings_list;
 mod unavailable;
 mod versions;
 mod view_anchor;
@@ -4602,6 +4603,7 @@ impl App {
         items.extend(self.terminal_palette_items());
         items.push(self.editor_palette_item());
         items.extend(self.remembered_palette_items());
+        items.push(self.settings_palette_item());
         items.extend(self.submodule_palette_items());
         items.extend(self.lfs_palette_items());
         items.extend(self.lfs_download_palette_items());

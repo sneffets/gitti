@@ -1,6 +1,6 @@
 //! What gitty offers of the settings and memories gitti shows in its Settings view:
 //! Remembered for This Repository… and Known Servers… (forget them), Reset Pane Sizes,
-//! Choose Editor….
+//! Choose Editor…, and Settings… (every shared setting with its value, as gitti's view).
 
 use crate::common;
 use crate::support;
@@ -67,4 +67,41 @@ fn choose_editor_saves_the_command() {
     assert_eq!(lists[0].last().copied(), Some("Custom Command…"), "{out}");
     assert!(states(&out)[0].contains("Open in Editor: gitti-no-such-editor {file}:{line}"), "{out}");
     assert!(lists[1].contains(&"Choose Editor…"), "{out}");
+}
+
+/// Palette ▸ Settings…: every shared row, in gitti's order and with its titles
+/// (`gitti_core::settings_rows::ROWS`), "Title: value"; above the list what the row under
+/// the cursor does. Opening it runs no git. ⏎ flips a switch, takes the next choice, asks
+/// for a number — the list comes back with the new value, saved for gitti too (the next
+/// start shows it).
+#[gitti_test::test]
+fn settings_list_shows_and_changes_the_shared_settings() {
+    use gitti_core::settings_rows::ROWS;
+    let dir = fixture(&[("a.txt", "a\n")], &[]);
+    let config = tempfile::tempdir().unwrap();
+    let out = gitty_with(
+        dir.path(),
+        config.path(),
+        "100x40",
+        "cmds;press:ctrl-p;type:settings…;key:enter;cmds;items;dump;\
+         type:wrap long;key:enter;type:branch order;key:enter;\
+         type:context lines;key:enter;press:ctrl-u;type:7;key:enter;items",
+    );
+    let lists = item_lists(&out);
+    let first = &lists[lists.len() - 2];
+    assert_eq!(first.len(), ROWS.len(), "{out}");
+    for (item, row) in first.iter().zip(ROWS) {
+        assert!(item.starts_with(&format!("{}: ", row.title)), "{item} for {}: {out}", row.id);
+    }
+    assert!(first.contains(&"Wrap long lines: Off") && first.contains(&"Context lines: 3"), "{out}");
+    assert!(cmds(&out)[1].is_empty(), "no git to list them: {out}");
+    assert!(screens(&out)[0].contains("Appearance — Light or dark colours"), "the first row's text: {out}");
+    let changed = lists.last().unwrap();
+    for want in ["Wrap long lines: On", "Branch order: Last commit date", "Context lines: 7"] {
+        assert!(changed.contains(&want), "{want}: {out}");
+    }
+    let out = gitty_with(dir.path(), config.path(), "100x40", "press:ctrl-p;type:settings…;key:enter;items");
+    for want in ["Wrap long lines: On", "Branch order: Last commit date", "Context lines: 7"] {
+        assert!(items(&out).contains(&want), "after a restart, {want}: {out}");
+    }
 }

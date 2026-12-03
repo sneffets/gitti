@@ -67,10 +67,7 @@ impl App {
     pub fn known_servers_picker(&mut self) {
         let hosts = gitti_core::forge::known_hosts();
         if hosts.is_empty() {
-            self.set_info(
-                "No known servers yet: Get Signing Keys from the Remote's Server… finds out (or \
-                 asks) what a self-hosted server is and keeps it",
-            );
+            self.set_info(gitti_core::forge::NO_KNOWN_HOSTS);
             return;
         }
         let items = hosts

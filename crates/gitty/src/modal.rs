@@ -355,6 +355,9 @@ pub enum Modal {
         /// The graph chooser: the commit row of every item (the commit list marks them,
         /// and the edge to the one under the cursor).
         graph: Vec<usize>,
+        /// Settings…: the note line shows the hint of the entry under the cursor (what it
+        /// does, too long for its row), and the rows show no hint ([`Modal::described`]).
+        describe: bool,
     },
     Text {
         title: String,
@@ -574,8 +577,19 @@ impl Modal {
             search: false,
             synonyms: false,
             graph: Vec::new(),
+            describe: false,
         };
         m.refilter();
+        m
+    }
+
+    /// A picker whose entries' hints are long descriptions: shown for the entry under the
+    /// cursor above the list (up to three lines), not in the rows.
+    pub fn described(title: impl Into<String>, items: Vec<PickItem>) -> Self {
+        let mut m = Self::picker(title, items);
+        if let Modal::Picker { describe, .. } = &mut m {
+            *describe = true;
+        }
         m
     }
 
