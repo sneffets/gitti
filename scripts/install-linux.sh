@@ -14,8 +14,7 @@ cd "$(dirname "$0")/.."
 ID=io.github.sneffets.gitti
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 step "checking the build requirements (Debian / Ubuntu: apt packages)"
-check_deps build-essential/cc pkg-config/pkg-config libfontconfig1-dev libfreetype-dev \
-  libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan1
+check_deps "${GITTI_BUILD_DEPS[@]}"
 step "icons: checking assets/icon/*.svg against sources.hash (renders only if they changed)"
 cargo run -p xtask -- icons
 step "building gitti + gitty (cargo profile $PROFILE)"

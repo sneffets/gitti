@@ -1,0 +1,8 @@
+# zizmor (GitHub Actions linter) settings: `uvx zizmor .github/workflows`.
+rules:
+  cache-poisoning:
+    ignore:
+      # Swatinem/rust-cache runs only in manual test runs whose files are neither signed
+      # nor attested (`if: needs.meta.outputs.cache == 'true'`); tag builds start cold.
+      # zizmor can't see that condition.
+      - release.yml
