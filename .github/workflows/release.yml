@@ -1,0 +1,558 @@
+# Builds gitti and gitty for Windows, macOS and Linux, one archive per app and platform,
+# signs them where the secrets are configured, attests their build provenance and writes
+# SHA256SUMS. A version tag (v<gitti's version>, e.g. v0.2.0) drafts a GitHub release with
+# all files; a manual run (workflow_dispatch) only leaves them as workflow artifacts.
+# RELEASING.md: how to cut a release, the secrets and variables, verifying a download.
+#
+# The packaging itself is scripts/package-release.sh (runs locally the same way).
+# Security: no pull_request trigger; every job has its own least permissions; signing
+# secrets live in the `release` environment and reach only the steps that use them; third-
+# party actions are pinned to commit SHAs; untrusted values reach scripts as env variables.
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Cargo profile: release (fat LTO, as published) or release-lowmem (faster build, no LTO)"
+        type: choice
+        options: [release, release-lowmem]
+        default: release
+      sign-windows:
+        description: "Submit the Windows binaries to SignPath (every request waits for a manual approval there)"
+        type: boolean
+        default: false
+      attest:
+        description: "Attest build provenance (public: recorded in the Sigstore transparency log)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pinned for reproducible builds (std::fs::set_times needs 1.99 or newer); bump on purpose.
+  RUST_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  meta:
+    name: versions and settings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      gitti-version: ${{ steps.meta.outputs.gitti-version }}
+      gitty-version: ${{ steps.meta.outputs.gitty-version }}
+      profile: ${{ steps.meta.outputs.profile }}
+      attest: ${{ steps.meta.outputs.attest }}
+      sign-windows: ${{ steps.meta.outputs.sign-windows }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      cache: ${{ steps.meta.outputs.cache }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: meta
+        name: read the versions, check the tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          INPUT_PROFILE: ${{ inputs.profile }}
+          INPUT_ATTEST: ${{ inputs.attest }}
+          INPUT_SIGN_WINDOWS: ${{ inputs.sign-windows }}
+        run: |
+          . scripts/package-lib.sh
+          gitti=$(crate_version gitti-app)
+          gitty=$(crate_version gitty)
+          prerelease=false
+          if [ "$REF_TYPE" = tag ]; then
+            if [ "$TAG" != "v$gitti" ]; then
+              echo "::error title=tag does not match the version::tag $TAG, but crates/gitti-app/Cargo.toml has version $gitti: the tag must be v$gitti"
+              exit 1
+            fi
+            case "$gitti" in *-*) prerelease=true ;; esac
+            profile=release attest=true sign=true
+          else
+            profile=${INPUT_PROFILE:-release} attest=${INPUT_ATTEST:-false} sign=${INPUT_SIGN_WINDOWS:-false}
+          fi
+          # The Rust build cache (Swatinem/rust-cache) only for test runs whose files are neither
+          # signed nor attested: a release must not be built from a cache another run wrote
+          # (cache poisoning of signed binaries). Release builds start cold.
+          cache=false
+          [ "$REF_TYPE" != tag ] && [ "$attest" = false ] && [ "$sign" = false ] && cache=true
+          case "$profile" in
+            release | release-lowmem) ;;
+            *) echo "::error::unknown profile $profile"; exit 1 ;;
+          esac
+          {
+            echo "gitti-version=$gitti"
+            echo "gitty-version=$gitty"
+            echo "profile=$profile"
+            echo "attest=$attest"
+            echo "sign-windows=$sign"
+            echo "prerelease=$prerelease"
+            echo "cache=$cache"
+          } >> "$GITHUB_OUTPUT"
+          echo "gitti $gitti, gitty $gitty; profile $profile, attest $attest, sign Windows $sign" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---- Windows ------------------------------------------------------------------------------
+  # 4 CPUs / 16 GB: enough for fat LTO (its last rustc needs more than 6 GB).
+  build-windows:
+    name: build (Windows x86_64)
+    needs: meta
+    runs-on: windows-2025
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      PROFILE: ${{ needs.meta.outputs.profile }}
+      # The same ProductVersion in both executables (SignPath checks it): the release's.
+      GITTI_PRODUCT_VERSION: ${{ needs.meta.outputs.gitti-version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      # Only in test runs whose files are neither signed nor attested (meta: cache;
+      # .github/zizmor.yml).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: needs.meta.outputs.cache == 'true'
+        with:
+          key: ${{ needs.meta.outputs.profile }}
+      - name: build gitti + gitty
+        run: cargo build --locked --profile "$PROFILE" -p gitti-app -p gitty
+      - name: collect the executables
+        run: |
+          mkdir -p out
+          cp "target/$PROFILE/gitti.exe" "target/$PROFILE/gitty.exe" out/
+          ls -l out
+      # Unsigned; SignPath signs exactly this artifact (it checks that this run built it).
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-binaries
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-windows:
+    name: sign (Windows, SignPath)
+    needs: [meta, build-windows]
+    if: needs.meta.outputs.sign-windows == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      actions: read # SignPath reads this run's jobs and downloads the artifact (GITHUB_TOKEN)
+      contents: read
+    outputs:
+      signed: ${{ steps.config.outputs.signed }}
+    steps:
+      - id: config
+        name: SignPath configured?
+        env:
+          ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          TOKEN_SET: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+        run: |
+          if [ -z "$ORGANIZATION_ID" ]; then
+            echo "::notice title=Windows binaries not signed::SignPath is not configured (variable SIGNPATH_ORGANIZATION_ID); the Windows zips hold unsigned executables. See RELEASING.md."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          missing=""
+          [ -n "$PROJECT_SLUG" ] || missing="$missing variable SIGNPATH_PROJECT_SLUG,"
+          [ -n "$POLICY_SLUG" ] || missing="$missing variable SIGNPATH_SIGNING_POLICY_SLUG,"
+          [ "$TOKEN_SET" = true ] || missing="$missing secret SIGNPATH_API_TOKEN,"
+          if [ -n "$missing" ]; then
+            echo "::error title=SignPath half configured::SIGNPATH_ORGANIZATION_ID is set, but these are missing:${missing%,}"
+            exit 1
+          fi
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: submit the signing request (waits for its approval on SignPath)
+        if: steps.config.outputs.signed == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.build-windows.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+          parameters: |
+            version: "${{ needs.meta.outputs.gitti-version }}"
+      - name: check the signed files
+        if: steps.config.outputs.signed == 'true'
+        run: ls -l signed/gitti.exe signed/gitty.exe
+      - if: steps.config.outputs.signed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-binaries-signed
+          path: signed/
+          if-no-files-found: error
+          retention-days: 7
+
+  package-windows:
+    name: package (Windows)
+    needs: [meta, build-windows, sign-windows]
+    # Also when signing was not requested (skipped) — but never after a failed signing.
+    if: >-
+      !cancelled() && needs.build-windows.result == 'success' &&
+      (needs.sign-windows.result == 'success' || needs.sign-windows.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # attestations: Sigstore signing certificate
+      attestations: write # attestations: stores them with the repository
+    outputs:
+      signed: ${{ steps.which.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: which
+        name: signed or unsigned executables
+        env:
+          SIGNED: ${{ needs.sign-windows.outputs.signed == 'true' }}
+        run: |
+          if [ "$SIGNED" = true ]; then
+            echo "artifact=windows-binaries-signed" >> "$GITHUB_OUTPUT"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Windows binaries not signed::The Windows zips hold unsigned executables (SignPath not configured or not requested)."
+            echo "artifact=windows-binaries" >> "$GITHUB_OUTPUT"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ steps.which.outputs.artifact }}
+          path: bin
+      - name: package
+        run: scripts/package-release.sh windows dist bin
+      - if: needs.meta.outputs.attest == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/gitti-*.zip
+          create-storage-record: false
+      - if: needs.meta.outputs.attest == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/gitty-*.zip
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: dist/
+          if-no-files-found: error
+
+  # ---- macOS --------------------------------------------------------------------------------
+  # Both architectures build on the Intel runners: 4 CPUs / 14 GB, enough for fat LTO. The
+  # arm64 runners (macos-15 / latest) have 7 GB, too little for its last rustc (over 6 GB).
+  # aarch64 is cross-compiled there (the Xcode SDK holds both architectures).
+  build-macos:
+    name: build (macOS ${{ matrix.target }})
+    needs: meta
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    env:
+      PROFILE: ${{ needs.meta.outputs.profile }}
+      TARGET: ${{ matrix.target }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0" # = LSMinimumSystemVersion of gitti.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$TARGET"
+          rustup default "$RUST_TOOLCHAIN"
+      # gpui compiles its Metal shaders at build time (xcrun metal); from Xcode 26 on the
+      # Metal toolchain is a separate download.
+      - name: Metal compiler
+        run: |
+          xcode-select -p
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      # Only in test runs whose files are neither signed nor attested (meta: cache;
+      # .github/zizmor.yml).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: needs.meta.outputs.cache == 'true'
+        with:
+          key: ${{ matrix.target }}-${{ needs.meta.outputs.profile }}
+      - name: build gitti + gitty
+        run: cargo build --locked --profile "$PROFILE" --target "$TARGET" -p gitti-app -p gitty
+      - name: collect the binaries
+        run: |
+          mkdir -p out
+          cp "target/$TARGET/$PROFILE/gitti" "target/$TARGET/$PROFILE/gitty" out/
+          lipo -archs out/gitti
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Universal binaries (lipo), gitti.app, signing: Developer ID + notarization with the
+  # secrets, ad hoc without them.
+  package-macos:
+    name: package (macOS universal)
+    needs: [meta, build-macos]
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # attestations: Sigstore signing certificate
+      attestations: write # attestations: stores them with the repository
+    outputs:
+      signing: ${{ steps.signing.outputs.signing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-aarch64-apple-darwin
+          path: bin/arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-x86_64-apple-darwin
+          path: bin/x86_64
+      - id: signing
+        name: Developer ID certificate into a temporary keychain
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          API_KEY_SET: ${{ secrets.APPLE_API_KEY != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != '' }}
+          APPLE_ID_SET: ${{ secrets.APPLE_ID != '' && secrets.APPLE_ID_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE_P12" ]; then
+            echo "::notice title=macOS not notarized::No Developer ID certificate (secret MACOS_CERTIFICATE_P12): gitti.app and gitty are signed ad hoc and not notarized. See RELEASING.md."
+            echo "signing=ad-hoc" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          identity=$(scripts/macos-keychain.sh import)
+          echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          if [ "$API_KEY_SET" = true ] || [ "$APPLE_ID_SET" = true ]; then
+            echo "signing=notarized" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=macOS not notarized::Signed with the Developer ID, but no notarization credentials (APPLE_API_KEY* or APPLE_ID*): Gatekeeper still warns. See RELEASING.md."
+            echo "signing=developer-id" >> "$GITHUB_OUTPUT"
+          fi
+      - name: package (lipo, bundle, sign, notarize, staple)
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: scripts/package-release.sh macos dist bin/arm64 bin/x86_64
+      - name: delete the temporary keychain
+        if: always()
+        run: scripts/macos-keychain.sh delete
+      - if: needs.meta.outputs.attest == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/gitti-*.zip
+          create-storage-record: false
+      - if: needs.meta.outputs.attest == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/gitty-*.zip
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos
+          path: dist/
+          if-no-files-found: error
+
+  # ---- Linux --------------------------------------------------------------------------------
+  # Ubuntu 22.04 (4 CPUs / 16 GB, fat LTO fits): its glibc 2.35 is the oldest the binaries
+  # need, so they also run on Debian 12, Ubuntu 22.04 and newer distributions.
+  build-linux:
+    name: build + package (Linux x86_64)
+    needs: meta
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      id-token: write # attestations: Sigstore signing certificate
+      attestations: write # attestations: stores them with the repository
+    env:
+      PROFILE: ${{ needs.meta.outputs.profile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build dependencies (scripts/linux-deps.sh)
+        run: |
+          . scripts/linux-deps.sh
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${GITTI_BUILD_DEPS[@]%%/*}" zip
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      # Only in test runs whose files are neither signed nor attested (meta: cache;
+      # .github/zizmor.yml).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: needs.meta.outputs.cache == 'true'
+        with:
+          key: ${{ needs.meta.outputs.profile }}
+      - name: build gitti + gitty
+        run: cargo build --locked --profile "$PROFILE" -p gitti-app -p gitty
+      - name: shared libraries the binaries need
+        run: |
+          ldd "target/$PROFILE/gitti"
+          objdump -T "target/$PROFILE/gitti" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1
+      - name: package
+        run: scripts/package-release.sh linux dist "target/$PROFILE"
+      - if: needs.meta.outputs.attest == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/gitti-*.tar.gz
+          create-storage-record: false
+      - if: needs.meta.outputs.attest == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/gitty-*.tar.gz
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: dist/
+          if-no-files-found: error
+
+  # ---- All ----------------------------------------------------------------------------------
+  checksums:
+    name: SHA256SUMS
+    needs: [meta, package-windows, package-macos, build-linux]
+    if: ${{ !cancelled() && needs.package-windows.result == 'success' && needs.package-macos.result == 'success' && needs.build-linux.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write # attestations: Sigstore signing certificate
+      attestations: write # attestations: stores them with the repository
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum -- gitti-* gitty-* > SHA256SUMS
+          cat SHA256SUMS
+          { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: needs.meta.outputs.attest == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/SHA256SUMS
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-SHA256SUMS
+          path: dist/SHA256SUMS
+          if-no-files-found: error
+
+  draft-release:
+    name: draft the GitHub release
+    needs: [meta, package-windows, package-macos, checksums]
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.checksums.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # creates the draft release and uploads its files
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: create or update the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          GITTI_VERSION: ${{ needs.meta.outputs.gitti-version }}
+          GITTY_VERSION: ${{ needs.meta.outputs.gitty-version }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+          WINDOWS_SIGNED: ${{ needs.package-windows.outputs.signed }}
+          MACOS_SIGNING: ${{ needs.package-macos.outputs.signing }}
+        run: |
+          repo_url="https://github.com/$GH_REPO"
+          {
+            echo "gitti $GITTI_VERSION, gitty $GITTY_VERSION."
+            echo
+            echo "One archive per app and platform: \`gitti-…\` is the GUI, \`gitty-…\` the terminal UI."
+            echo "Both need git 2.36 or newer. A README.txt in each archive says how to install it (macOS: move gitti.app into Applications)."
+            echo
+            echo "### Signatures"
+            echo
+            if [ "$WINDOWS_SIGNED" = true ]; then
+              echo "- **Windows**: the executables are signed (free code signing provided by SignPath.io, certificate by SignPath Foundation)."
+            else
+              echo "- **Windows**: the executables are not signed yet; SmartScreen may warn (More info ▸ Run anyway)."
+            fi
+            case "$MACOS_SIGNING" in
+              notarized) echo "- **macOS**: signed with a Developer ID and notarized by Apple." ;;
+              developer-id) echo "- **macOS**: signed with a Developer ID, not notarized: macOS asks once before the first start (System Settings ▸ Privacy & Security ▸ Open Anyway)." ;;
+              *) echo "- **macOS**: not notarized yet. On the first start macOS refuses to open gitti; then choose System Settings ▸ Privacy & Security ▸ **Open Anyway**, or run \`xattr -dr com.apple.quarantine gitti.app\` (gitty: \`xattr -d com.apple.quarantine gitty\`). Or build it yourself with \`scripts/bundle-macos.sh\`." ;;
+            esac
+            echo "- **Linux**: no signature; verify the download as below."
+            echo
+            echo "[Code signing policy]($repo_url/blob/main/CODE_SIGNING_POLICY.md)"
+            echo
+            echo "### Verify a download"
+            echo
+            echo "Every file has a build provenance attestation (built by this repository's release workflow from tag $TAG):"
+            echo
+            echo '```sh'
+            echo "gh attestation verify gitti-$GITTI_VERSION-linux-x86_64.tar.gz --repo $GH_REPO"
+            echo "sha256sum --check --ignore-missing SHA256SUMS"
+            echo '```'
+          } > notes.md
+          title="gitti $GITTI_VERSION · gitty $GITTY_VERSION"
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          if gh release view "$TAG" --json isDraft --jq .isDraft > is_draft 2>/dev/null; then
+            if [ "$(cat is_draft)" != true ]; then
+              echo "::error::release $TAG is already published; not changing it"
+              exit 1
+            fi
+            echo "updating the existing draft release $TAG"
+            gh release edit "$TAG" --title "$title" --notes-file notes.md "${flags[@]}"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" --draft --verify-tag --title "$title" --notes-file notes.md "${flags[@]}" dist/*
+          fi
+          echo "draft release: $repo_url/releases (publish it by hand)" >> "$GITHUB_STEP_SUMMARY"
