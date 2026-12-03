@@ -30,6 +30,7 @@ mod merge_preview;
 mod navigate;
 mod non_utf8;
 mod op_safety;
+mod open_target;
 mod patch_files;
 mod pull;
 mod push;
