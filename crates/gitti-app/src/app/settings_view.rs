@@ -139,6 +139,7 @@ impl GittiApp {
         // What it shows is what is saved: the merge editor, another tab or gitty may have
         // changed a setting since this tab read them.
         self.reload_settings(cx);
+        self.refresh_settings_memory();
         self.settings_open = true;
         self.settings_scroll.set_offset(point(px(0.), px(0.)));
         self.settings_focus.focus(window, cx);
@@ -506,22 +507,28 @@ impl GittiApp {
     /// Editor, terminal, spell checking, custom commands: programs gitti starts or uses.
     fn settings_tools(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let s = &self.settings;
+        let editor = gitti_core::editor::effective_now(&s.editor_command, false);
         let mut rows = vec![
             setting_row(
                 p,
                 "Editor",
-                "Command for \"Open in Editor\" (diff context menu, O). {file} and {line} are \
-                 replaced, e.g. subl {file}:{line} · code -g {file}:{line} · ghostty -e nvim \
-                 +{line} {file}. Known editors (code, subl, zed, nvim, …) also work without \
-                 placeholders; empty = the system's default app. Shared with gitty.",
-                Button::new("editor-command")
-                    .label(if s.editor_command.trim().is_empty() {
-                        "System default…".to_string()
-                    } else {
-                        format!("{}…", s.editor_command)
-                    })
-                    .sm()
-                    .on_click(cx.listener(|this, _, w, cx| this.editor_command_dialog(w, cx)))
+                &format!(
+                    "Command for \"Open in Editor\" (diff context menu, O). {{file}} and \
+                     {{line}} are replaced, e.g. subl {{file}}:{{line}} · code -g \
+                     {{file}}:{{line}} · ghostty -e nvim +{{line}} {{file}}. Known editors (code, \
+                     subl, zed, nvim, …) also work without placeholders; empty = $VISUAL / \
+                     $EDITOR as git uses them, else the system's default app. Shared with \
+                     gitty. {}",
+                    editor.description()
+                ),
+                div()
+                    .probe("setting:editor")
+                    .child(
+                        Button::new("editor-command")
+                            .label(format!("{}…", editor.label()))
+                            .sm()
+                            .on_click(cx.listener(|this, _, w, cx| this.editor_command_dialog(w, cx))),
+                    )
                     .into_any_element(),
             ),
         ];
@@ -656,11 +663,31 @@ impl GittiApp {
         });
     }
 
-    fn editor_command_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let spec = super::modal::ModalSpec::new("Editor command")
-            .message("{file} and {line} are replaced; empty = system default app.")
+    /// The editor chooser: the editors with a window found on this computer fill the
+    /// command field ("From the environment" / "System default" empties it), any other
+    /// command can be typed; it says live what Open in Editor will run.
+    pub(super) fn editor_command_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gitti_core::editor::{effective_now, installed_editors};
+        let auto = effective_now("", false);
+        let mut spec = super::modal::ModalSpec::new("Editor")
+            .message(
+                "Choose an editor found on this computer, or enter the command that opens a \
+                 file at a line: {file} and {line} are replaced. Empty = $VISUAL / $EDITOR as \
+                 git uses them (when they name an editor with a window), else the system's \
+                 default app. A terminal editor needs a terminal: e.g. ghostty -e nvim \
+                 +{line} {file}.",
+            )
             .field("Command", self.settings.editor_command.clone())
-            .ok("Save");
+            .ok("Save")
+            .choice(auto.label(), 0, "");
+        let path = std::env::var_os("PATH");
+        for (name, command) in installed_editors(path.as_deref(), false) {
+            spec = spec.choice(name, 0, command);
+        }
+        let spec = spec.live(|r| super::modal::ModalLive {
+            text: effective_now(r.values.first().map(|v| v.trim()).unwrap_or(""), false).description(),
+            ..Default::default()
+        });
         self.open_modal(spec, window, cx, |this, res, _, cx| {
             let cmd = res.values[0].trim().to_string();
             this.update_settings(cx, |s| s.editor_command = cmd);
@@ -768,6 +795,7 @@ impl GittiApp {
                     this.toggle_main_worktree_alone(cx)
                 }),
             ),
+            self.settings_pane_sizes_row(p, cx),
         ]
     }
 
@@ -839,7 +867,7 @@ impl GittiApp {
                     }))
                     .into_any_element()
             };
-        vec![
+        let mut rows = vec![
             setting_row(p, "Committing as", &identity, div().into_any_element()),
             setting_row(
                 p,
@@ -871,7 +899,9 @@ impl GittiApp {
                     }))
                     .into_any_element(),
             ),
-        ]
+        ];
+        rows.extend(self.settings_memory_rows(p, cx));
+        rows
     }
 
     /// Text edge smoothing: one chip per mode, what each does on this platform. macOS has
@@ -1209,7 +1239,7 @@ fn window_env_note() -> Option<String> {
     })
 }
 
-fn setting_row(p: &Palette, title: &str, description: &str, control: AnyElement) -> AnyElement {
+pub(super) fn setting_row(p: &Palette, title: &str, description: &str, control: AnyElement) -> AnyElement {
     h_flex()
         .w_full()
         .gap_4()

@@ -78,6 +78,7 @@ pub fn main() {
         ("theme_choice", theme_choice),
         ("settings_list_choices", settings_list_choices),
         ("settings_env_notes", settings_env_notes),
+        ("settings_remembered", settings_remembered),
         ("theme_menu", theme_menu),
     ];
     common::run(tests, |name| {
@@ -2591,6 +2592,48 @@ fn settings_env_notes(ui: &mut Ui) {
     ui.step("settings:editor");
     if visible(ui) {
         ui.fail("a spell checking environment note without the variable".into());
+    }
+    ui.step("key:escape");
+}
+
+/// Settings ▸ Git Config & Identity lists what is remembered for this repository and the
+/// known servers, each with what it does and a Forget that takes it back — no git.
+fn settings_remembered(ui: &mut Ui) {
+    use gitti_core::forge::{Forge, HostEntry, host_entry, remember_host};
+    let w = ui.workdir();
+    gitti_core::pull::save_strategy(&w, gitti_core::pull::PullStrategy::Rebase);
+    gitti_core::commit_message::save_sign_off(&w, true);
+    let host = "git.example.com";
+    remember_host(
+        host,
+        HostEntry { forge: Some(Forge::GitLab), web: "https://git.example.com".into(), chosen: true },
+    );
+    ui.step("settings:git config");
+    for probe in ["forget-pullstrategy", "forget-signoff", "forget-host-0"] {
+        if find(&ui.frame(), probe).is_none() {
+            ui.fail(format!("Settings ▸ Git Config: no {probe}"));
+        }
+    }
+    let n = ui.n_git();
+    for probe in ["forget-pullstrategy", "forget-signoff", "forget-host-0"] {
+        ui.click_setting(probe);
+        if find(&ui.frame(), probe).is_some() {
+            ui.fail(format!("{probe}: still listed after Forget"));
+        }
+    }
+    ui.no_git_since(n, "Settings Forget");
+    if gitti_core::pull::saved_strategy(&w).is_some() {
+        ui.fail("pull strategy not forgotten".into());
+    }
+    if gitti_core::commit_message::load_sign_off(&w) {
+        ui.fail("sign off still on".into());
+    }
+    if host_entry(host).is_some() {
+        ui.fail("known server not forgotten".into());
+    }
+    let status = ui.status().map(|s| s.0).unwrap_or_default();
+    if !status.contains(host) {
+        ui.fail(format!("status after Forget: {status:?}"));
     }
     ui.step("key:escape");
 }

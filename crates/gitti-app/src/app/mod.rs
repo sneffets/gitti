@@ -55,6 +55,7 @@ mod repo_stats;
 mod script_scroll;
 mod shallow_ui;
 mod settings_view;
+mod settings_memory;
 mod sidebar;
 mod signers;
 mod stash_ui;
@@ -149,19 +150,22 @@ pub(crate) fn text_input(state: &Entity<InputState>, s: &Settings) -> Input {
     Styled::h(input, px(line + 12.))
 }
 
-/// Starts the user's editor on `file` at `line` (gitti is no terminal: a bare terminal
-/// editor like `nvim` needs a terminal wrapper in the command).
+/// Starts the user's editor on `file` at `line`: the setting `template`, else `$VISUAL` /
+/// `$EDITOR` when they name an editor with a window, else the system's default app
+/// (`gitti_core::editor::effective`, as gitty). gitti is no terminal: a terminal editor in
+/// the setting needs a terminal wrapper in the command.
 pub(crate) fn open_editor(
     template: &str,
     file: &std::path::Path,
     line: u32,
     workdir: &std::path::Path,
 ) -> anyhow::Result<()> {
-    let argv = gitti_core::editor::editor_argv(template, file, line)?;
+    let template = gitti_core::editor::effective_now(template, false).command;
+    let argv = gitti_core::editor::editor_argv(&template, file, line)?;
     if gitti_core::editor::is_terminal_editor(&argv) {
         anyhow::bail!(
             "{} runs in a terminal — set the editor command to open one, e.g. \
-             `ghostty -e {} +{{line}} {{file}}` (Settings → Diff → Editor)",
+             `ghostty -e {} +{{line}} {{file}}` (Settings ▸ Editor & Tools ▸ Editor)",
             argv[0],
             argv[0]
         );
@@ -466,6 +470,8 @@ pub struct GittiApp {
     cmd_history_pos: Option<usize>,
     settings_open: bool,
     settings_section: settings_view::Section,
+    /// What Settings lists of the remembered choices and known servers (`settings_memory`).
+    settings_memory: settings_memory::SettingsMemory,
     settings_focus: FocusHandle,
     /// The settings content (scrolled by the list / scroll keys too).
     settings_scroll: ScrollHandle,
@@ -820,6 +826,7 @@ impl GittiApp {
             cmd_history_pos: None,
             settings_open: false,
             settings_section: Default::default(),
+            settings_memory: Default::default(),
             settings_focus: cx.focus_handle(),
             settings_scroll: ScrollHandle::new(),
             nav_candidates: Vec::new(),
@@ -3998,6 +4005,7 @@ impl Render for GittiApp {
         let root = self.theme_actions(root, cx);
         let root = self.branch_list_actions(root, cx);
         let root = self.worktree_actions(root, cx);
+        let root = self.settings_memory_actions(root, cx);
         let root = self.submodule_actions(root, cx);
         let root = self.subtree_actions(root, cx);
         let root = self.custom_command_actions(root, cx);

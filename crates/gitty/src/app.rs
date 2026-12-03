@@ -78,6 +78,8 @@ mod stash_cmds;
 mod submodules;
 mod subtrees;
 mod terminal;
+mod editor_choice;
+mod remembered;
 mod unavailable;
 mod versions;
 mod view_anchor;
@@ -568,6 +570,8 @@ pub struct App {
     /// The shared setting `persist_git_log`: the command log mirrored to the same file per
     /// repository as gitti's, so both show each other's commands (`apply_log_persistence`).
     pub persist_log: bool,
+    /// The shared setting `editor_command` ("Open in Editor"; `app/editor_choice.rs`).
+    pub editor_command: String,
     /// A terminal is being started (detection, macOS `open`).
     pub terminal_job: bool,
     pub rows: Vec<DiffRow>,
@@ -897,6 +901,7 @@ impl App {
             keys_job: false,
             terminal_command: settings.terminal_command.clone(),
             persist_log: settings.persist_git_log,
+            editor_command: settings.editor_command.clone(),
             terminal_job: false,
             prefetching: Default::default(),
             last_shown_row: 0,
@@ -1035,7 +1040,7 @@ impl App {
             show_git_log: self.show_log,
             log_show_reads: self.log_reads,
             persist_git_log: self.persist_log,
-            editor_command: self.settings.editor_command.clone(),
+            editor_command: self.editor_command.clone(),
             syntax_highlight: self.opts.syntax,
             merge_single_view: self.merge_single,
             terminal_command: self.terminal_command.clone(),
@@ -1123,6 +1128,7 @@ impl App {
         self.log_reads = s.log_show_reads;
         self.merge_single = s.merge_single_view;
         self.terminal_command = s.terminal_command.clone();
+        self.editor_command = s.editor_command.clone();
         if self.persist_log != s.persist_git_log {
             self.persist_log = s.persist_git_log;
             self.apply_log_persistence();
@@ -4453,11 +4459,6 @@ impl App {
             PickItem::new("Toggle Queries in Git Log", "also list read-only commands", |app: &mut App| {
                 app.log_reads = !app.log_reads
             }),
-            PickItem::new(
-                format!("Save Git Log to Disk: {}", on_off(self.persist_log)),
-                "one file per repository, shared with gitti",
-                |app: &mut App| app.toggle_persist_log(),
-            ),
             PickItem::cmd(
                 format!("Ignore Whitespace: {}", on_off(self.opts.ignore_whitespace)),
                 KC::ToggleWhitespace,
@@ -4572,6 +4573,12 @@ impl App {
                 KC::ToggleSidebar,
                 |app: &mut App| app.toggle_sidebar(),
             ),
+            // (Below the first page: the view toggles come first.)
+            PickItem::new(
+                format!("Save Git Log to Disk: {}", on_off(self.persist_log)),
+                "one file per repository, shared with gitti",
+                |app: &mut App| app.toggle_persist_log(),
+            ),
             PickItem::new("Quit", "", |app: &mut App| app.request_quit())
                 .keys(format!("q / {}", gitti_core::palette::command_keys(KC::Quit))),
             // The file list, also in gitti's View menu.
@@ -4593,6 +4600,8 @@ impl App {
         items.extend(self.ext_tool_palette_items());
         items.extend(self.version_palette_items());
         items.extend(self.terminal_palette_items());
+        items.push(self.editor_palette_item());
+        items.extend(self.remembered_palette_items());
         items.extend(self.submodule_palette_items());
         items.extend(self.lfs_palette_items());
         items.extend(self.lfs_download_palette_items());
@@ -4861,19 +4870,6 @@ impl App {
             },
             Err(e) => self.set_error(format!("{e:#}")),
         }
-    }
-
-    /// The editor command: the setting `editor_command`, else `$VISUAL` / `$EDITOR`;
-    /// empty: none set (the system default application opens files then).
-    pub fn editor_template(&self) -> String {
-        let template = self.settings.editor_command.clone();
-        if !template.trim().is_empty() {
-            return template;
-        }
-        // A set but empty `$VISUAL` counts as unset (`VISUAL= gitty` must not hide
-        // `$EDITOR` behind the system default application).
-        let var = |name| std::env::var(name).ok().filter(|v: &String| !v.trim().is_empty());
-        var("VISUAL").or_else(|| var("EDITOR")).unwrap_or_default()
     }
 
     /// A terminal editor (`run_in_terminal`, run by the main loop — or the script runner)

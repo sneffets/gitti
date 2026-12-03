@@ -73,6 +73,7 @@ pub const MENU_COMMANDS: &[MenuCommand] = &[
         "ToggleMainWorktreeAlone",
         "Toggle Main Worktree When It Is the Only One",
     ),
+    both("ResetPaneSizes", "Reset Pane Sizes"),
     gitti("ToggleFullScreen", "a terminal"),
     both("ToggleGitLog", "Toggle Git Command Log"),
     both("RunGitCommand", "Run Git Command…"),

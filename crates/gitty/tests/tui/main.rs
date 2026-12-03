@@ -31,6 +31,7 @@ mod reflog;
 mod remote;
 mod repo_cmds;
 mod scroll;
+mod settings;
 mod sha256;
 mod signing_keys;
 mod speed;

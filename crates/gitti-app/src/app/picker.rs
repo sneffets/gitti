@@ -734,6 +734,7 @@ impl GittiApp {
         items.extend(self.theme_palette_items());
         items.extend(self.branch_palette_items());
         items.extend(self.worktree_palette_items());
+        items.extend(self.settings_memory_palette_items());
         items.extend(self.submodule_palette_items());
         items.extend(self.subtree_palette_items());
         items.extend(self.signers_palette_items());
