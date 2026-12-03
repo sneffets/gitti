@@ -1173,19 +1173,8 @@ fn switch(
     div()
         .id(id)
         .probe(format!("setting:{id}"))
-        .w(rems(2.5))
-        .h(rems(1.375))
         .cursor_pointer()
-        .bg(if on { p.accent } else { p.bg_list_hover })
-        .border_1()
-        .border_color(if on { p.accent } else { p.border })
-        .child(
-            div()
-                .size(rems(1.))
-                .mt(rems(0.125))
-                .ml(if on { rems(1.25) } else { rems(0.125) })
-                .bg(if on { p.accent_text } else { p.text_muted }),
-        )
+        .child(crate::button_look::switch_track(p, on))
         .on_click(cx.listener(move |this, _, w, cx| toggle(this, w, cx)))
         .into_any_element()
 }

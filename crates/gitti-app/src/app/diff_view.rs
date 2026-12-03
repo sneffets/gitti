@@ -7,10 +7,11 @@ use gitti_core::WorkingState;
 use gitti_core::diff::{FileChange, LineKind};
 use gitti_core::header_ids::HeaderId;
 use gitti_core::patch::{PatchMode, Selection};
-use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::menu::ContextMenuExt as _;
-use gpui_kit::component::{Disableable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -235,15 +236,8 @@ impl GittiApp {
                     .items_center()
                     .min_w_0()
                     .child(div().min_w_0().overflow_hidden().child(
-                        Button::new("amend")
-                            .label(if self.amend {
-                                "☑ Amend previous commit"
-                            } else {
-                                "☐ Amend previous commit"
-                            })
-                            .sm()
-                            .ghost()
-                            .tooltip(tips::AMEND.text(cx))
+                        crate::button_look::check("amend", &p, "Amend previous commit", self.amend)
+                            .tooltip(tips::AMEND.tooltip())
                             .on_click(cx.listener(|this, _, w, cx| this.toggle_amend(w, cx))),
                     ))
                     .child(
@@ -2060,22 +2054,30 @@ impl GittiApp {
                             .probe(format!("resolve-split:{ix}"))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .child(
-                                DropdownButton::new(("resolve", ix))
-                                    .button(
+                                h_flex()
+                                    .child(
                                         Button::new(("resolve-main", ix))
                                             .probe(format!("resolve:{ix}"))
                                             .label("Resolve Conflicts")
                                             .tooltip("Open in Merge Editor — ▾ for take ours / theirs")
                                             .xs()
-                                            .ghost()
+                                            .split_main()
                                             .on_click(cx.listener(move |this, _, w, cx| {
                                                 cx.stop_propagation();
                                                 this.open_merge_editor(file, w, cx)
                                             })),
                                     )
-                                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                                        super::menus::conflict_menu(menu, &app, file, choices.clone())
-                                    }),
+                                    .child(
+                                        Button::new(("resolve-more", ix))
+                                            .icon(IconName::ChevronDown)
+                                            .xsmall()
+                                            .h(rems(1.125))
+                                            .split_more()
+                                            .tooltip("Take ours / theirs, or other ways to resolve")
+                                            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                                                super::menus::conflict_menu(menu, &app, file, choices.clone())
+                                            }),
+                                    ),
                             ),
                     )
                     .child(

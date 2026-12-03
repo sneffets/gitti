@@ -141,14 +141,7 @@ impl GittiApp {
                     })
                     .child(div().flex_1())
                     .child(
-                        Button::new("log-reads")
-                            .label(if show_reads {
-                                "☑ show queries"
-                            } else {
-                                "☐ show queries"
-                            })
-                            .xs()
-                            .ghost()
+                        crate::button_look::check("log-reads", &p, "show queries", show_reads)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.update_settings(cx, |s| s.log_show_reads = !s.log_show_reads)
                             })),

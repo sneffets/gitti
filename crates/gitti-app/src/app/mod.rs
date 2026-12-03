@@ -2697,7 +2697,7 @@ impl GittiApp {
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let answer = window.prompt(
-            PromptLevel::Warning,
+            crate::prompt::level_for(button),
             &message,
             detail.as_deref(),
             &[button, "Cancel"],

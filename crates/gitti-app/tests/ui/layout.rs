@@ -37,7 +37,7 @@ pub fn main() {
         ("merge_commit_flow", merge_commit_flow),
         ("askpass_key_icon", askpass_key_icon),
         ("right_click_selects", right_click_selects),
-        ("square_corners", square_corners),
+        ("corner_radii", corner_radii),
         ("drag_autoscroll", drag_autoscroll),
         ("sidebar_toggle", sidebar_toggle),
         ("sidebar_worktrees_sweep", sidebar_worktrees_sweep),
@@ -631,24 +631,33 @@ fn right_click_selects(ui: &mut Ui) {
     }
 }
 
-/// Menus, buttons, inputs, tooltips and dialogs are square — the component theme
-/// (which the kit's buttons, menus, inputs and tooltips draw with) has no radius; only the
-/// ref badges keep `theme::BADGE_RADIUS`. A context menu open, so its frame is checked too.
-/// The buttons' colours come from our palette (`testing::button_colour_problems`).
-fn square_corners(ui: &mut Ui) {
+/// Buttons, check boxes and switches are rounded; menus, inputs, tooltips, dialogs and
+/// panels are square. The component theme (which the kit's menus, inputs and tooltips draw
+/// with) has a radius too small to see but not zero, so the kit's round shapes
+/// (`radius_full`: scrollbar thumbs, dots) stay round; every `Button` in the sources gets
+/// its corners from `button_look` (`.xs()`, `.sm()`, `.round()`, the split parts, `chip`),
+/// never from the kit's square split button. A context menu open, so its frame is checked
+/// too. The buttons' colours come from our palette (`testing::button_colour_problems`).
+fn corner_radii(ui: &mut Ui) {
     let (radius, radius_lg, radius_full) = ui.cx.update(|cx| {
         let t = gpui_kit::component::Theme::global(cx);
         (t.radius, t.radius_lg, t.radius_full())
     });
-    for (name, r) in [("radius", radius), ("radius_lg", radius_lg), ("radius_full", radius_full)] {
-        if r != gpui_kit::px(0.) {
-            ui.fail(format!("component theme {name} is {r:?}, menus and buttons must be square"));
+    for (name, r) in [("radius", radius), ("radius_lg", radius_lg)] {
+        if r >= gpui_kit::px(0.5) {
+            ui.fail(format!("component theme {name} is {r:?}: menus and inputs must look square"));
         }
+    }
+    if radius_full < gpui_kit::px(8.) {
+        ui.fail(format!("component theme radius_full is {radius_full:?}: round shapes went square"));
+    }
+    for unrounded in buttons_without_look() {
+        ui.fail(format!("a Button without button_look's corners: {unrounded}"));
     }
     ui.click_on("commit-row:1", MouseButton::Right);
     ui.check("context menu open");
     ui.step("key:escape");
-    // Square buttons need their own fill and edge on every surface, and the palette's
+    // Buttons need their own fill and edge on every surface, and the palette's
     // accent / danger for the action — in both themes. Ends dark.
     for theme in ["gitti::ThemeLight", "gitti::ThemeDark"] {
         ui.step(&format!("action:{theme}"));
@@ -657,6 +666,57 @@ fn square_corners(ui: &mut Ui) {
             ui.fail(format!("{theme}: buttons: {}", problems.join("; ")));
         }
     }
+}
+
+/// `file:line` of every `Button::new` chain in the app's sources that gets no corners from
+/// `button_look` (the chain: the lines up to the end of its call, while they continue it).
+fn buttons_without_look() -> Vec<String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    walk(&src, &mut files);
+    let mut bad = Vec::new();
+    for f in files {
+        let text = std::fs::read_to_string(&f).unwrap_or_default();
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, l) in lines.iter().enumerate() {
+            let Some(at) = l.find("Button::new(") else { continue };
+            if l.trim_start().starts_with("//") {
+                continue;
+            }
+            // The kit's split button draws its parts itself, square: `split_main` /
+            // `split_more` instead.
+            if l[..at].ends_with("Dropdown") {
+                let name = f.strip_prefix(&src).unwrap_or(&f).display().to_string();
+                bad.push(format!("{name}:{} (DropdownButton)", i + 1));
+                continue;
+            }
+            let mut depth = 0i32;
+            let mut chain = String::new();
+            for (j, c) in lines[i..].iter().enumerate() {
+                if j > 0 && depth <= 0 && !c.trim_start().starts_with('.') {
+                    break;
+                }
+                depth += c.matches('(').count() as i32 - c.matches(')').count() as i32;
+                chain.push_str(c);
+            }
+            let looks = [".xs()", ".sm()", ".round()", ".split_main()", ".split_more()", "chip("];
+            if !looks.iter().any(|k| chain.contains(k)) && !l.contains("fn ") {
+                let name = f.strip_prefix(&src).unwrap_or(&f).display().to_string();
+                bad.push(format!("{name}:{}", i + 1));
+            }
+        }
+    }
+    bad
 }
 
 /// Dragging a selection past the diff list's bottom scrolls it and extends the selection,

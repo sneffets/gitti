@@ -21,6 +21,21 @@ use gpui_kit::*;
 
 use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
+
+/// The level of a question whose answer `button` can't be undone (Discard, Delete, Drop,
+/// Abort, Remove, …): critical, so its button is the danger red (here, and the system
+/// dialog's warning style on macOS / Windows); a question that only goes ahead (Rebase,
+/// Mark Resolved) stays a warning with the accent button.
+pub fn level_for(button: &str) -> PromptLevel {
+    const UNDOES: [&str; 10] =
+        ["Discard", "Delete", "Drop", "Abort", "Remove", "Clean", "Reset", "Overwrite", "Replace", "Force"];
+    let first = button.split_whitespace().next().unwrap_or("");
+    if UNDOES.contains(&first) || button == "Close Anyway" {
+        PromptLevel::Critical
+    } else {
+        PromptLevel::Warning
+    }
+}
 use crate::theme::PaletteExt as _;
 
 actions!(gitti, [PromptPress, PromptCancel, PromptRight, PromptLeft]);

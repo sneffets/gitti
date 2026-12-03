@@ -1488,7 +1488,7 @@ impl GittiApp {
                     .gap_2()
                     .items_start()
                     .cursor_pointer()
-                    .child(if value { "☑" } else { "☐" })
+                    .child(div().pt(rems(0.1875)).child(crate::button_look::check_box(&p, value)))
                     // A long label wraps inside the dialog.
                     .child(
                         div()
