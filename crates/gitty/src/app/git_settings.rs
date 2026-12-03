@@ -14,17 +14,17 @@ use crate::modal::{Live, PickItem};
 
 impl App {
     /// The settings of `scope`, the cursor on `at` (the one just edited).
-    pub fn git_settings_dialog(&mut self, scope: ConfigScope, at: Option<&'static str>) {
-        let settings = self.repo.git_settings(scope);
+    pub fn git_settings_dialog(&mut self, scope: ConfigScope, at: Option<&str>) {
+        let settings = self.repo.git_settings(scope, self.head.branch.as_deref());
         let other_name = git_settings::other_name(scope);
         let items: Vec<PickItem> = settings
             .values
             .iter()
             .map(|v| {
-                let key = v.setting.key;
+                let key = v.key.clone();
                 let label = match &v.this {
                     Some(value) => format!("{key} = {value}"),
-                    None => key.to_string(),
+                    None => key.clone(),
                 };
                 let hint = match &v.other {
                     Some(o) => format!("{} · {other_name}: {o}", v.setting.label),
@@ -46,7 +46,7 @@ impl App {
                 settings.file
             ));
             if let Some(at) = at {
-                *cursor = git_settings::SETTINGS.iter().position(|s| s.key == at).unwrap_or(0);
+                *cursor = settings.values.iter().position(|v| v.key == at).unwrap_or(0);
             }
         }
         self.modal = Some(modal);
@@ -54,8 +54,8 @@ impl App {
 
     /// One setting's value: empty removes it from this scope's file; ⏎ writes and goes
     /// back to the list.
-    fn git_setting_edit(&mut self, settings: GitSettings, key: &'static str) {
-        let Some(v) = settings.get(key).cloned() else {
+    fn git_setting_edit(&mut self, settings: GitSettings, key: String) {
+        let Some(v) = settings.get(&key).cloned() else {
             return;
         };
         let scope = settings.scope;
@@ -73,27 +73,30 @@ impl App {
         );
         let fills: Vec<(usize, String)> = v.setting.values.iter().map(|x| (0, x.to_string())).collect();
         let unchanged = current.clone();
+        let live_key = key.clone();
+        let field = key.clone();
         self.modal = Some(
             Modal::input(
                 git_settings::title(scope, &self.repo.name()),
-                vec![(key, current.as_str())],
+                vec![(field.as_str(), current.as_str())],
                 move |app: &mut App, values| {
                     let value = values.into_iter().next().unwrap_or_default().trim().to_string();
                     if value == unchanged {
-                        app.git_settings_dialog(scope, Some(key));
+                        app.git_settings_dialog(scope, Some(&key));
                         return;
                     }
+                    let write_key = key.clone();
                     app.run_op("Save git setting", true, After::Nothing, move |r| {
-                        r.write_git_setting(scope, key, &value)
+                        r.write_git_setting(scope, &write_key, &value)
                     });
                     // Back to the list once written (it reads the new value).
-                    app.defer_while_busy(move |app: &mut App| app.git_settings_dialog(scope, Some(key)));
+                    app.defer_while_busy(move |app: &mut App| app.git_settings_dialog(scope, Some(&key)));
                 },
             )
             .with_note(note)
             .with_live(move |values, _| {
                 let value = values.first().map(String::as_str).unwrap_or("");
-                let (text, blocked) = match settings.describe(key, value) {
+                let (text, blocked) = match settings.describe(&live_key, value) {
                     Ok(text) => (text, None),
                     Err(why) => (String::new(), Some(why)),
                 };

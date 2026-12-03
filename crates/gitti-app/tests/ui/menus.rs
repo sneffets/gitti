@@ -559,32 +559,50 @@ fn commit_encoding_dialog(ui: &mut Ui) {
 }
 
 /// Git Settings: This Repository…: one field per setting of the shared list
-/// (`gitti_core::git_settings::SETTINGS`, the external tool keys too); a tool typed in
-/// and an emptied value are written to .git/config, the status names the file.
+/// (`gitti_core::git_settings::SETTINGS`, the external tool keys and the keys gitti reads
+/// too) and the checked-out branch's `branch.<name>.rebase` after `pull.rebase`; a tool
+/// typed in, the branch's rebase and an emptied value are written to .git/config, the
+/// status names the file.
 fn git_settings_dialog(ui: &mut Ui) {
     use gitti_core::git_settings::SETTINGS;
     let dir = ui.workdir();
-    let at = |key: &str| SETTINGS.iter().position(|s| s.key == key).unwrap();
+    let pull = SETTINGS.iter().position(|s| s.key == "pull.rebase").unwrap();
+    // The branch's own key follows pull.rebase.
+    let at = |key: &str| {
+        let i = SETTINGS.iter().position(|s| s.key == key).unwrap();
+        if i > pull { i + 1 } else { i }
+    };
     ui.quick("focuslist");
     ui.step("action:gitti::RepoGitSettings");
     let Some((title, fields)) = modal(ui) else {
         return fail!(ui, "no dialog");
     };
-    if !title.starts_with("Git settings for this repository") || fields.len() != SETTINGS.len() {
+    if !title.starts_with("Git settings for this repository") || fields.len() != SETTINGS.len() + 1 {
         fail!(ui, "dialog {title:?} with {} fields", fields.len());
     }
     ui.quick(&format!("field:{}=meld", at("diff.tool")));
     ui.quick(&format!("field:{}=false", at("mergetool.keepBackup")));
+    ui.quick(&format!("field:{}=true", pull + 1));
     ui.step("modalok");
     let config = || std::fs::read_to_string(dir.join(".git/config")).unwrap_or_default();
-    if !ui.wait_real(1500, |ui| ui.is_idle() && config().contains("tool = meld") && config().contains("keepBackup = false")) {
+    if !ui.wait_real(1500, |ui| {
+        ui.is_idle()
+            && config().contains("tool = meld")
+            && config().contains("keepBackup = false")
+            && config().contains("[branch \"main\"]\n\trebase = true")
+    }) {
         fail!(ui, "not written: {}", config());
     }
     match status(ui) {
-        Some((s, false)) if s.contains("Saved 2 settings in .git/config") => {}
+        Some((s, false)) if s.contains("Saved 3 settings in .git/config") => {}
         other => fail!(ui, "status {other:?}"),
     }
     ui.step("action:gitti::RepoGitSettings");
+    // The branch's rebase is read back into its field.
+    let read = modal(ui).and_then(|m| m.1.get(pull + 1).cloned());
+    if read.as_deref() != Some("true") {
+        fail!(ui, "branch.main.rebase read back as {read:?}");
+    }
     ui.quick(&format!("field:{}=", at("diff.tool")));
     ui.step("modalok");
     if !ui.wait_real(1500, |ui| ui.is_idle() && !config().contains("meld")) {

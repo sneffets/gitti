@@ -150,7 +150,78 @@ pub const SETTINGS: &[GitSetting] = &[
         help: "Keep git's <file>.orig after a merge tool resolved a file",
         values: BOOL,
     },
+    // Keys gitti and gitty read and act on (they change what is shown or done).
+    GitSetting {
+        key: "commit.template",
+        label: "Commit template",
+        help: "A file whose text an empty commit message box starts with (as git commit's editor); \
+               Commit refuses it unedited",
+        values: &[],
+    },
+    GitSetting {
+        key: "commit.cleanup",
+        label: "Message cleanup",
+        help: "What is stripped from a commit message: strip = comment lines and blank lines \
+               around, whitespace = only blank lines, verbatim = nothing, scissors = below the \
+               scissors line",
+        values: &["default", "strip", "whitespace", "verbatim", "scissors"],
+    },
+    GitSetting {
+        key: "core.commentChar",
+        label: "Comment character",
+        help: "Lines starting with it are comments in commit messages and stripped (default #; \
+               auto: one the message doesn't use)",
+        values: &[],
+    },
+    GitSetting {
+        key: "status.showUntrackedFiles",
+        label: "Untracked files",
+        help: "Which untracked files the working directory lists: no = none (Stage All then \
+               leaves them out too), normal = a new folder as one entry, all = every file",
+        values: &["normal", "all", "no"],
+    },
+    GitSetting {
+        key: "diff.algorithm",
+        label: "Diff algorithm",
+        help: "How git finds the changed lines — also in the diffs shown here (default myers)",
+        values: &["myers", "minimal", "patience", "histogram"],
+    },
+    GitSetting {
+        key: "log.mailmap",
+        label: "Use .mailmap",
+        help: "Show authors by the names and e-mails .mailmap maps them to (on unless false)",
+        values: BOOL,
+    },
+    GitSetting {
+        key: "gpg.program",
+        label: "OpenPGP program",
+        help: "The program that signs and verifies OpenPGP signatures (default gpg)",
+        values: &[],
+    },
+    GitSetting {
+        key: "gpg.ssh.program",
+        label: "SSH signing program",
+        help: "The program that makes SSH signatures (default ssh-keygen)",
+        values: &[],
+    },
+    GitSetting {
+        key: "gpg.ssh.allowedSignersFile",
+        label: "Allowed signers",
+        help: "The file of SSH keys trusted to have signed commits; without it SSH signatures \
+               can't be verified",
+        values: &[],
+    },
 ];
+
+/// `branch.<name>.rebase` of the checked-out branch: listed after `pull.rebase` in the
+/// dialog of this repository while a branch is checked out ([`GitSettings::from_lists`]),
+/// its key with the branch's name ([`SettingValue::key`]).
+pub const BRANCH_REBASE: GitSetting = GitSetting {
+    key: "branch.<branch>.rebase",
+    label: "Rebase on pull (this branch)",
+    help: "Rebase instead of merge when pulling the checked-out branch; wins over pull.rebase",
+    values: &["true", "false", "merges", "interactive"],
+};
 
 /// The setting of `key` (any case).
 pub fn find(key: &str) -> Option<&'static GitSetting> {
@@ -221,6 +292,8 @@ pub fn other(scope: ConfigScope) -> ConfigScope {
 /// One setting's values in a dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingValue {
+    /// The config key: `setting.key`, for [`BRANCH_REBASE`] with the branch's name.
+    pub key: String,
     pub setting: &'static GitSetting,
     /// In the dialog's scope (`None`: not set there).
     pub this: Option<String>,
@@ -228,7 +301,8 @@ pub struct SettingValue {
     pub other: Option<String>,
 }
 
-/// What a settings dialog shows: every setting of [`SETTINGS`] in both scopes.
+/// What a settings dialog shows: every setting of [`SETTINGS`] in both scopes (and the
+/// checked-out branch's [`BRANCH_REBASE`] in this repository's).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitSettings {
     pub scope: ConfigScope,
@@ -238,26 +312,43 @@ pub struct GitSettings {
 }
 
 impl GitSettings {
-    /// From the `git config --list` of both scopes (keys lower-cased, as git lists them).
+    /// From the `git config --list` of both scopes (keys lower-cased, as git lists them);
+    /// `branch`: the checked-out branch, whose `branch.<name>.rebase` this repository's
+    /// dialog lists after `pull.rebase`.
     pub fn from_lists(
         scope: ConfigScope,
         file: String,
         this: &HashMap<String, String>,
         other: &HashMap<String, String>,
+        branch: Option<&str>,
     ) -> Self {
-        let values = SETTINGS
-            .iter()
-            .map(|s| {
-                let k = s.key.to_lowercase();
-                SettingValue { setting: s, this: this.get(&k).cloned(), other: other.get(&k).cloned() }
-            })
-            .collect();
+        let value = |setting: &'static GitSetting, key: String| {
+            // git lists section and variable lower-cased, a subsection (the branch) as is.
+            let k = match key.split_once('.') {
+                Some((section, rest)) => match rest.rsplit_once('.') {
+                    Some((sub, var)) => format!("{}.{sub}.{}", section.to_lowercase(), var.to_lowercase()),
+                    None => key.to_lowercase(),
+                },
+                None => key.to_lowercase(),
+            };
+            SettingValue { this: this.get(&k).cloned(), other: other.get(&k).cloned(), key, setting }
+        };
+        let mut values = Vec::new();
+        for s in SETTINGS {
+            values.push(value(s, s.key.to_string()));
+            if s.key == "pull.rebase"
+                && scope == ConfigScope::Local
+                && let Some(b) = branch
+            {
+                values.push(value(&BRANCH_REBASE, format!("branch.{b}.rebase")));
+            }
+        }
         Self { scope, file, values }
     }
 
     /// The value of `key` (any case).
     pub fn get(&self, key: &str) -> Option<&SettingValue> {
-        self.values.iter().find(|v| v.setting.key.eq_ignore_ascii_case(key))
+        self.values.iter().find(|v| v.key.eq_ignore_ascii_case(key))
     }
 
     /// What saving `new` for `key` does — which file gets written, what wins — or why it
@@ -274,7 +365,7 @@ impl GitSettings {
 /// `Err`: why it can't.
 pub fn describe(v: &SettingValue, scope: ConfigScope, file: &str, new: &str) -> Result<String, String> {
     let s = v.setting;
-    let key = s.key;
+    let key = v.key.as_str();
     let new = new.trim();
     if s.key == crate::commit_encoding::KEY
         && let Some(why) = crate::commit_encoding::change::refusal(new)
@@ -328,11 +419,12 @@ pub fn describe(v: &SettingValue, scope: ConfigScope, file: &str, new: &str) -> 
 
 impl Repo {
     /// Both scopes' values of [`SETTINGS`] for the dialog of `scope` (three git processes:
-    /// two `config --list`, the global file's name).
-    pub fn git_settings(&self, scope: ConfigScope) -> GitSettings {
+    /// two `config --list`, the global file's name); `branch`: the checked-out branch (its
+    /// `branch.<name>.rebase` in this repository's dialog).
+    pub fn git_settings(&self, scope: ConfigScope, branch: Option<&str>) -> GitSettings {
         let this = self.config_list(scope);
         let other = self.config_list(other(scope));
-        GitSettings::from_lists(scope, self.config_file_shown(scope), &this, &other)
+        GitSettings::from_lists(scope, self.config_file_shown(scope), &this, &other, branch)
     }
 
     /// The config file of `scope` as the dialogs name it (`.git/config`, `~/.gitconfig`).
@@ -419,6 +511,7 @@ mod tests {
             ".git/config".into(),
             &list(&[("pull.rebase", "true")]),
             &list(&[("pull.rebase", "false"), ("diff.tool", "meld")]),
+            None,
         );
         assert_eq!(local.get("PULL.REBASE").unwrap().this.as_deref(), Some("true"));
         assert_eq!(local.get("diff.tool").unwrap().other.as_deref(), Some("meld"));
@@ -438,11 +531,40 @@ mod tests {
             "~/.gitconfig".into(),
             &list(&[]),
             &list(&[("pull.rebase", "true")]),
+            Some("main"),
         );
+        assert!(global.get("branch.main.rebase").is_none(), "only in this repository's dialog");
         assert_eq!(
             global.describe("pull.rebase", "merges").unwrap(),
             "Writes pull.rebase = merges to ~/.gitconfig. For every repository without its own value — this one \
              sets true, which wins here."
         );
+    }
+
+    /// The checked-out branch's `branch.<name>.rebase` follows `pull.rebase` in this
+    /// repository's dialog, read with the branch's name as git lists it (`Feature/X` keeps
+    /// its case); describing a change names the real key.
+    #[gitti_test::test]
+    fn branch_rebase_of_the_checked_out_branch() {
+        let local = GitSettings::from_lists(
+            ConfigScope::Local,
+            ".git/config".into(),
+            &list(&[]).into_iter().chain([("branch.Feature/X.rebase".to_string(), "true".to_string())]).collect(),
+            &list(&[]),
+            Some("Feature/X"),
+        );
+        let keys: Vec<&str> = local.values.iter().map(|v| v.key.as_str()).collect();
+        let at = keys.iter().position(|k| *k == "pull.rebase").unwrap();
+        assert_eq!(keys[at + 1], "branch.Feature/X.rebase");
+        let b = local.get("branch.Feature/X.rebase").unwrap();
+        assert_eq!(b.this.as_deref(), Some("true"));
+        assert_eq!(
+            local.describe("branch.Feature/X.rebase", "").unwrap(),
+            "Removes branch.Feature/X.rebase from .git/config. git's default applies here (no global value)."
+        );
+        // The keys gitti reads are in the list too.
+        for k in ["commit.template", "status.showUntrackedFiles", "diff.algorithm", "gpg.ssh.allowedSignersFile"] {
+            assert!(local.get(k).is_some(), "{k}");
+        }
     }
 }

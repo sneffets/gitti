@@ -19,15 +19,16 @@ impl GittiApp {
         let Some(repo) = self.repo.clone() else {
             return;
         };
-        let settings = repo.git_settings(scope);
+        let settings = repo.git_settings(scope, self.head.branch.as_deref());
         let other_name = git_settings::other_name(scope);
         let mut spec = ModalSpec::new(git_settings::title(scope, &repo.name()))
             .message(format!("{} Written to {}.", git_settings::intro(scope), settings.file))
             .ok("Save");
         let mut originals = Vec::new();
+        let keys: Vec<String> = settings.values.iter().map(|v| v.key.clone()).collect();
         for v in &settings.values {
             let value = v.this.clone().unwrap_or_default();
-            let mut label = format!("{} — {}", v.setting.key, v.setting.help_with_values());
+            let mut label = format!("{} — {}", v.key, v.setting.help_with_values());
             if let Some(other) = &v.other {
                 label.push_str(&format!("   ({other_name}: {other})"));
             }
@@ -35,12 +36,12 @@ impl GittiApp {
             originals.push(value);
         }
         self.open_modal(spec, window, cx, move |this, res, w, cx| {
-            let changes: Vec<(&'static str, String)> = git_settings::SETTINGS
-                .iter()
+            let changes: Vec<(String, String)> = keys
+                .into_iter()
                 .zip(res.values)
                 .zip(originals)
                 .filter(|((_, new), old)| new.trim() != old)
-                .map(|((s, new), _)| (s.key, new.trim().to_string()))
+                .map(|((key, new), _)| (key, new.trim().to_string()))
                 .collect();
             if changes.is_empty() {
                 return;
