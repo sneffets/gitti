@@ -553,6 +553,18 @@ impl Ui {
         self.check_drawn();
     }
 
+    /// Clicks `target` on the open settings page, scrolling its body down first until
+    /// `target` shows (a section's rows may reach below the window).
+    pub fn click_setting(&mut self, target: &str) {
+        for _ in 0..20 {
+            if find(&self.frame(), target).and_then(Probe::visible).is_some() {
+                break;
+            }
+            self.wheel("settings-body", 300.);
+        }
+        self.click_on(target, MouseButton::Left);
+    }
+
     /// Press and release `button` in the middle of `target`.
     pub fn click_on(&mut self, target: &str, button: MouseButton) {
         self.click_on_with(target, button, Modifiers::default());

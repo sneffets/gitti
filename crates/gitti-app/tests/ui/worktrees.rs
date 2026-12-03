@@ -1074,13 +1074,13 @@ fn main_worktree_alone(ui: &mut Ui) {
     }
     // The setting off: the section goes; on again: back.
     ui.step("settings:appearance");
-    ui.click_on("setting:sw-main-wt", MouseButton::Left);
+    ui.click_setting("setting:sw-main-wt");
     ui.step("key:escape");
     if visible(&ui.frame(), "side-section:worktrees") {
         ui.fail("the setting is off, the WORKTREES section is still there".into());
     }
     ui.step("settings:appearance");
-    ui.click_on("setting:sw-main-wt", MouseButton::Left);
+    ui.click_setting("setting:sw-main-wt");
     ui.step("key:escape");
     if !visible(&ui.frame(), row) {
         ui.fail("the setting is on again, the main worktree is not back".into());
