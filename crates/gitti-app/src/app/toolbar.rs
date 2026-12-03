@@ -2,13 +2,15 @@
 //! looks like a search field, a click opens the command palette, which drops down under
 //! it), then the error mark and Stash / Fetch / Pull / Push ▾ / Refresh.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{Disableable as _, Icon, IconName, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{GittiApp, short};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::shortcuts as tips;
 use crate::theme::PaletteExt as _;
@@ -49,7 +51,7 @@ impl GittiApp {
         }
         let busy = self.busy_visible;
         let btn = |id: &'static str, label: &'static str| {
-            Button::new(id).label(label).small().ghost().disabled(busy)
+            Button::new(id).label(label).sm().disabled(busy)
         };
         let app = cx.entity().downgrade();
         let path = self.repo.as_ref().map(|r| r.workdir().display().to_string());
@@ -118,27 +120,32 @@ impl GittiApp {
             .child(
                 // Split button: Push = the current branch to its upstream; ▾ = to
                 // a chosen remote, or the options dialog.
-                div().probe("push-split").child(
-                    DropdownButton::new("push-split")
-                        .button(
-                            btn("push", "Push")
-                                .probe("push")
-                                .tooltip(tips::PUSH.text(cx))
-                                .on_click(cx.listener(|this, _, w, cx| this.on_push(&Push, w, cx))),
-                        )
-                        .small()
-                        .ghost()
-                        .disabled(busy)
-                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
-                            GittiApp::push_menu(menu, &app, cx)
-                        }),
-                ),
+                // Two buttons as one: square where they meet, one edge between them.
+                h_flex()
+                    .probe("push-split")
+                    .child(
+                        btn("push", "Push")
+                            .probe("push")
+                            .split_main()
+                            .tooltip(tips::PUSH.text(cx))
+                            .on_click(cx.listener(|this, _, w, cx| this.on_push(&Push, w, cx))),
+                    )
+                    .child(
+                        Button::new("push-more")
+                            .icon(IconName::ChevronDown)
+                            .small()
+                            .split_more()
+                            .disabled(busy)
+                            .tooltip("Push to another remote, or with options")
+                            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
+                                GittiApp::push_menu(menu, &app, cx)
+                            }),
+                    ),
             )
             .child(
                 Button::new("refresh")
                     .label("Refresh")
-                    .small()
-                    .ghost()
+                    .sm()
                     .tooltip(tips::REFRESH.text(cx))
                     .on_click(cx.listener(|this, _, w, cx| this.refresh_everything(w, cx))),
             );

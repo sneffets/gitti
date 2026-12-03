@@ -3,6 +3,7 @@
 
 mod app;
 mod app_icon;
+mod button_look;
 mod assets;
 mod cli;
 mod graph_paint;
@@ -879,6 +880,35 @@ pub mod testing {
             name(cx.global::<crate::theme::Palette>().is_dark()),
             name(gpui_kit::component::Theme::global(cx).is_dark()),
         )
+    }
+
+    /// What is wrong with the buttons' colours in the component theme now (empty = all
+    /// right): the action button must be our accent, a destructive one our danger red,
+    /// the default fill must differ from the surfaces buttons stand on (a fill equal to
+    /// the file header left only the border), a chosen option must not look primary.
+    pub fn button_colour_problems(cx: &App) -> Vec<String> {
+        let p = cx.global::<crate::theme::Palette>();
+        let c = &gpui_kit::component::Theme::global(cx).colors;
+        let mut out = Vec::new();
+        let mut want = |what: &str, ok: bool| {
+            if !ok {
+                out.push(what.to_string());
+            }
+        };
+        want("primary = accent", c.button_primary == p.accent);
+        want("primary label = accent text", c.button_primary_foreground == p.accent_text);
+        want("danger = danger", c.button_danger == p.danger);
+        for (bg, what) in [
+            (p.bg_file_header, "file header"),
+            (p.bg_hunk_header, "hunk header"),
+            (p.bg_modal, "dialog"),
+            (p.bg_toolbar, "toolbar"),
+        ] {
+            want(&format!("default fill shows on the {what}"), bg.blend(c.button) != bg);
+        }
+        want("chosen option unlike primary", c.button_active != c.button_primary);
+        want("default button has a border", c.input.a > 0.);
+        out
     }
 
     /// Binds the keys for layout `id` (not saved), as choosing it in the settings does.

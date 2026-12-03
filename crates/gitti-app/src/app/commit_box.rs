@@ -22,8 +22,7 @@ use gitti_core::co_author::{self, CoAuthor};
 use gitti_core::commit_message::{
     self as cm, CommitOptions, MessageRecall, RecallStep, RECENT_LABEL, RECENT_LIMIT,
 };
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::h_flex;
 use gpui_kit::*;
 
 use super::GittiApp;
@@ -120,12 +119,12 @@ impl GittiApp {
     /// The toggle beside Amend.
     pub(super) fn render_sign_off_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let on = self.commit_box.sign_off;
-        Button::new("sign-off")
+        let p = cx.palette().clone();
+        crate::button_look::check("sign-off", &p, "Sign off", on)
             .probe("commit-sign-off")
-            .label(if on { "☑ Sign off" } else { "☐ Sign off" })
-            .small()
-            .ghost()
-            .tooltip(cm::SIGN_OFF_TIP)
+            .tooltip(|window, cx| {
+                gpui_kit::component::tooltip::Tooltip::new(cm::SIGN_OFF_TIP).build(window, cx)
+            })
             .on_click(cx.listener(|this, _, _, cx| this.toggle_sign_off(cx)))
     }
 
@@ -313,7 +312,13 @@ impl GittiApp {
             return;
         }
         let (title, detail) = cm::replace_message_prompt(&text);
-        let answer = window.prompt(PromptLevel::Warning, &title, Some(&detail), &["Replace", "Cancel"], cx);
+        let answer = window.prompt(
+            crate::prompt::level_for("Replace"),
+            &title,
+            Some(&detail),
+            &["Replace", "Cancel"],
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| {
             if answer.await == Ok(0) {
                 this.update_in(cx, |this, w, cx| this.put_earlier_message(text, w, cx)).ok();

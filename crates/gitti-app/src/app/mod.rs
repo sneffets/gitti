@@ -100,13 +100,14 @@ use gitti_core::{
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::{
-    Disableable as _, ResizableState, Sizable as _, h_flex, h_resizable, resizable_panel, v_flex,
+    Disableable as _, ResizableState, h_flex, h_resizable, resizable_panel, v_flex,
     v_resizable,
 };
 use gitti_core::store::PaneLayout;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::button_look::ButtonLook as _;
 use crate::rows::{CommitRows, DiffRow, Expansion, LineSel, Src, line_part_range};
 use crate::probe::ProbeExt as _;
 use crate::shortcuts as tips;
@@ -2702,7 +2703,7 @@ impl GittiApp {
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let answer = window.prompt(
-            PromptLevel::Warning,
+            crate::prompt::level_for(button),
             &message,
             detail.as_deref(),
             &[button, "Cancel"],
@@ -3773,14 +3774,14 @@ impl GittiApp {
                     .child(
                         Button::new("show-conflicts")
                             .label("Show")
-                            .small()
+                            .sm()
                             .on_click(cx.listener(|this, _, w, cx| this.select_row(0, w, cx))),
                     )
                     .child(
                         Button::new("op-abort")
                             .probe("op-abort")
                             .label("Abort")
-                            .small()
+                            .sm()
                             .danger()
                             .tooltip("Undo the conflicted changes (git reset --merge); a stash stays")
                             .on_click(cx.listener(|this, _, w, cx| this.abort_conflicts(w, cx))),
@@ -3814,7 +3815,7 @@ impl GittiApp {
                     Button::new("op-continue")
                         .probe("op-continue")
                         .label("Continue")
-                        .small()
+                        .sm()
                         .disabled(conflicts > 0)
                         .tooltip(match self.continue_message(cx) {
                             Some(_) => format!("Continue {}", gitti_core::ops::CONTINUE_WITH_BOX),
@@ -3827,7 +3828,7 @@ impl GittiApp {
                         Button::new("op-skip")
                             .probe("op-skip")
                             .label("Skip")
-                            .small()
+                            .sm()
                             .tooltip(gitti_core::skip::skip_explain(self.repo_state))
                             .on_click(cx.listener(|this, _, w, cx| this.skip_operation(w, cx))),
                     )
@@ -3836,7 +3837,7 @@ impl GittiApp {
                     Button::new("op-abort")
                         .probe("op-abort")
                         .label("Abort")
-                        .small()
+                        .sm()
                         .danger()
                         .on_click(cx.listener(|this, _, w, cx| {
                             this.git_op("Abort", w, cx, |r| r.abort_operation())

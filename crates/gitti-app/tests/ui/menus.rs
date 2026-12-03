@@ -812,7 +812,7 @@ fn terminal_chooser(ui: &mut Ui) {
         ui.cx.update(|cx| menus::modal_live(&ws, cx)).map(|l| l.0).unwrap_or_default()
     };
     let n = ui.n_git();
-    // The row is the section's last: scrolled into view (a wheel now and then doesn't
+    // The row may lie below the section's fold: scrolled into view (a wheel now and then doesn't
     // reach the list in the first frame of the settings).
     let reveal = |ui: &mut Ui, name: &str| {
         for _ in 0..3 {
@@ -822,7 +822,7 @@ fn terminal_chooser(ui: &mut Ui) {
             ui.wheel("settings-body", 2000.);
         }
     };
-    ui.step("settings:diff");
+    ui.step("settings:editor");
     reveal(ui, "setting:terminal");
     ui.click_on("setting:terminal", MouseButton::Left);
     match modal(ui) {

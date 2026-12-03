@@ -25,13 +25,14 @@ use gitti_core::rows::NoteWrap;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
 use super::modal::ModalSpec;
 use super::picker::{self, PickerItem};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::rows::Src;
 use crate::theme::{Palette, PaletteExt as _};
@@ -226,7 +227,7 @@ impl GittiApp {
                 .flex_none()
                 .probe(format!("hide-path:{ix}"))
                 .label("Hide Path")
-                .xsmall()
+                .xs()
                 .ghost()
                 .tooltip(HIDE_PATH_TIP)
                 .on_click(cx.listener(move |this, _, w, cx| {
@@ -273,7 +274,7 @@ impl GittiApp {
                         Button::new("fs-paths-hide")
                             .probe("fs-paths-hide")
                             .label("Hide Them")
-                            .small()
+                            .sm()
                             .tooltip(format!(
                                 "git update-index --skip-worktree on the {} that show as changed: \
                                  git ignores their copies here until shown again (palette: Show \
@@ -290,7 +291,7 @@ impl GittiApp {
                     Button::new("fs-paths-dismiss")
                         .probe("fs-paths-dismiss")
                         .label("✕")
-                        .small()
+                        .sm()
                         .ghost()
                         .tooltip("Hide this note until these paths change")
                         .on_click(cx.listener(|this, _, _, cx| {

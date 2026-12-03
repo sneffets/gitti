@@ -12,6 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{AppEvent, AskRequest, GittiApp, PaneStates};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::{PaletteExt as _, Settings};
 use crate::{CloneRepository, CloseTab, InitRepository, NextTab, OpenRepository, PrevTab};
@@ -714,7 +715,7 @@ impl Workspace {
         let id = tab.app.entity_id();
         let (title, detail) = gitti_core::ops::close_tab_while_busy_prompt(&label);
         let answer = window.prompt(
-            PromptLevel::Warning,
+            crate::prompt::level_for("Close Anyway"),
             &title,
             Some(&detail),
             &["Close Anyway", "Cancel"],
@@ -1010,7 +1011,7 @@ impl Workspace {
                 div().flex_none().probe("open-repo").child(
                     Button::new("open-repo")
                         .label("+")
-                        .small()
+                        .sm()
                         .ghost()
                         .tooltip(crate::shortcuts::OPEN_REPO.text(cx))
                         .on_click(
@@ -1055,6 +1056,7 @@ impl Workspace {
                     Button::new("repo-tabs-menu")
                         .icon(IconName::ChevronDown)
                         .small()
+                        .round()
                         .ghost()
                         .tooltip("All open repositories")
                         .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
@@ -1298,6 +1300,8 @@ impl Workspace {
                     .child(
                         Button::new("open-repo-empty")
                             .label(format!("Open Repository…  ({}O)", crate::theme::MOD_KEY))
+                            .sm()
+                            .primary()
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.prompt_open(window, cx)),
                             ),

@@ -23,12 +23,13 @@ use gitti_core::lfs_health::{
     LfsFix, LfsHealth, LfsIssue, LfsIssueKind, NO_VERIFY_LABEL, PUSH_WARNING_TITLE,
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
 use super::GittiApp;
 use super::modal::ModalSpec;
 use super::picker::PickerItem;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::PaletteExt as _;
 
@@ -144,7 +145,7 @@ impl GittiApp {
                     Button::new(("lfs-fix", i))
                         .probe(format!("lfs-fix:{}", fix.key()))
                         .label(fix.label())
-                        .small()
+                        .sm()
                         .tooltip(fix.detail())
                         .on_click(cx.listener(move |this, _, w, cx| this.run_lfs_fix(fix, w, cx))),
                 );
@@ -154,7 +155,7 @@ impl GittiApp {
                     Button::new("lfs-dismiss")
                         .probe("lfs-dismiss")
                         .label("✕")
-                        .small()
+                        .sm()
                         .ghost()
                         .tooltip("Hide until the Git LFS problems change")
                         .on_click(cx.listener(|this, _, _, cx| {

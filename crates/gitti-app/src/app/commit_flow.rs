@@ -31,11 +31,12 @@ use std::time::Duration;
 
 use gitti_core::ops::{CommitKind, CommitPlan, PrefillSync};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::h_flex;
 use gpui_kit::*;
 
 use super::GittiApp;
 use super::picker::PickerItem;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::PaletteExt as _;
 
@@ -486,7 +487,7 @@ impl GittiApp {
                     Button::new("prepared-use")
                         .probe("prepared-use")
                         .label("Use It")
-                        .xsmall()
+                        .xs()
                         .tooltip("Replace your text in the box with git's message")
                         .on_click(cx.listener(|this, _, w, cx| this.use_prepared_message(w, cx))),
                 )
@@ -494,7 +495,7 @@ impl GittiApp {
                     Button::new("prepared-keep")
                         .probe("prepared-keep")
                         .label("Keep Mine")
-                        .xsmall()
+                        .xs()
                         .ghost()
                         .tooltip("Hide this note; Commit uses your text and git drops its message")
                         .on_click(cx.listener(|this, _, _, cx| this.keep_my_message(cx))),

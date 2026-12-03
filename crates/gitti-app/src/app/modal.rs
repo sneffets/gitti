@@ -5,12 +5,13 @@ use gitti_core::askpass::PromptKind;
 use gitti_core::keys::Nav;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState, Textarea, TextareaState};
-use gpui_kit::component::{Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
 use super::spell_ui::{SpellEditor, SpellLook, SpellTarget, editor_context_menu};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::PaletteExt as _;
 
@@ -1348,11 +1349,7 @@ impl GittiApp {
             let chosen = modal.option;
             let buttons = modal.options.iter().enumerate().map(|(i, label)| {
                 div().probe(format!("modal-option:{i}")).child(
-                    Button::new(("modal-option", i))
-                        .label(label.clone())
-                        .small()
-                        .when(i == chosen, |b| b.primary())
-                        .when(i != chosen, |b| b.ghost())
+                    crate::button_look::chip(("modal-option", i), label.clone(), i == chosen)
                         .on_click(cx.listener(move |this, _, w, cx| this.modal_option(i, w, cx))),
                 )
             });
@@ -1491,7 +1488,7 @@ impl GittiApp {
                     .gap_2()
                     .items_start()
                     .cursor_pointer()
-                    .child(if value { "☑" } else { "☐" })
+                    .child(div().pt(rems(0.1875)).child(crate::button_look::check_box(&p, value)))
                     // A long label wraps inside the dialog.
                     .child(
                         div()
@@ -1574,7 +1571,7 @@ impl GittiApp {
                     .unwrap_or_else(|| modal.ok_label.clone()),
             )
             .disabled(live.is_some_and(|l| l.blocked.is_some()))
-            .small()
+            .sm()
             .when(modal.danger, |b| b.danger())
             .when(!modal.danger, |b| b.primary())
             .on_click(cx.listener(|this, _, w, cx| this.confirm_modal(w, cx)));
@@ -1587,7 +1584,7 @@ impl GittiApp {
                     div().probe("modal-copy").child(
                         Button::new("modal-copy")
                             .label(if *copied { "Copied".to_string() } else { label.clone() })
-                            .small()
+                            .sm()
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| this.run_modal_copy(cx))),
                     ),
@@ -1601,7 +1598,7 @@ impl GittiApp {
                 div().probe(probe).child(
                     Button::new(("modal-extra", ix))
                         .label(label.clone())
-                        .small()
+                        .sm()
                         .ghost()
                         .on_click(cx.listener(move |this, _, w, cx| this.run_modal_extra(ix, w, cx))),
                 )
@@ -1610,7 +1607,7 @@ impl GittiApp {
                 d.child(
                     Button::new("modal-cancel")
                         .label(label)
-                        .small()
+                        .sm()
                         .ghost()
                         .tooltip(crate::shortcuts::CANCEL_DIALOG.text(cx))
                         .on_click(cx.listener(|this, _, w, cx| this.cancel_modal(w, cx))),
@@ -1737,7 +1734,7 @@ fn fill_buttons(
                 .child(
                     Button::new(("modal-fill", i))
                         .label(value.clone())
-                        .xsmall()
+                        .xs()
                         .ghost()
                         .on_click(cx.listener(move |this, _, w, cx| this.modal_fill(i, w, cx))),
                 )
@@ -1766,7 +1763,7 @@ fn choice_button(i: usize, c: &Choice, cx: &mut Context<GittiApp>) -> AnyElement
         .child(
             Button::new(("modal-choice", i))
                 .label(c.label.clone())
-                .xsmall()
+                .xs()
                 .ghost()
                 .on_click(cx.listener(move |this, _, w, cx| this.modal_choice(i, w, cx))),
         )

@@ -7,15 +7,17 @@ use gitti_core::WorkingState;
 use gitti_core::diff::{FileChange, LineKind};
 use gitti_core::header_ids::HeaderId;
 use gitti_core::patch::{PatchMode, Selection};
-use gpui_kit::component::button::{Button, ButtonVariants as _, DropdownButton};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::menu::ContextMenuExt as _;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::spell_ui::{SpellEditor, SpellLook, SpellTarget, editor_context_menu};
 use super::{CommitView, Detail, GittiApp, MAX_LINE_CHARS, format_time, short};
+use crate::button_look::ButtonLook as _;
 use crate::highlight::segment_styles;
 use crate::probe::ProbeExt as _;
 use crate::rows::{
@@ -234,15 +236,8 @@ impl GittiApp {
                     .items_center()
                     .min_w_0()
                     .child(div().min_w_0().overflow_hidden().child(
-                        Button::new("amend")
-                            .label(if self.amend {
-                                "☑ Amend previous commit"
-                            } else {
-                                "☐ Amend previous commit"
-                            })
-                            .small()
-                            .ghost()
-                            .tooltip(tips::AMEND.text(cx))
+                        crate::button_look::check("amend", &p, "Amend previous commit", self.amend)
+                            .tooltip(tips::AMEND.tooltip())
                             .on_click(cx.listener(|this, _, w, cx| this.toggle_amend(w, cx))),
                     ))
                     .child(
@@ -284,7 +279,7 @@ impl GittiApp {
                             } else {
                                 "Commit"
                             })
-                            .small()
+                            .sm()
                             .primary()
                             .tooltip(tips::COMMIT.text(cx))
                             // Nothing staged but a message typed: on — Commit then asks
@@ -1421,7 +1416,7 @@ impl GittiApp {
                                 .flex_none()
                                 .probe(format!("lfs-download:{ix}"))
                                 .label(super::lfs_fetch::LABEL)
-                                .xsmall()
+                                .xs()
                                 .ghost()
                                 .tooltip(gitti_core::lfs_fetch::EXPLANATION)
                                 .on_click(cx.listener(|this, _, w, cx| this.lfs_download(w, cx))),
@@ -1549,7 +1544,7 @@ impl GittiApp {
                 Button::new(("load-anyway", ix))
                     .probe(format!("load-anyway:{ix}"))
                     .label("Load anyway")
-                    .xsmall()
+                    .xs()
                     .ghost()
                     .on_click(cx.listener(move |this, _, _, cx| this.load_omitted_file(file, cx))),
             )
@@ -1611,7 +1606,7 @@ impl GittiApp {
                 d.child(
                     Button::new(("discard-all", ix))
                         .label("Discard All")
-                        .xsmall()
+                        .xs()
                         .ghost()
                         .tooltip(tips::DISCARD_ALL.text(cx))
                         .on_click(cx.listener(|this, _, w, cx| this.discard_all(w, cx))),
@@ -1628,7 +1623,7 @@ impl GittiApp {
             .when(!btn.is_empty(), |d| d.child(
                 Button::new(("section-btn", ix))
                     .label(btn)
-                    .xsmall()
+                    .xs()
                     .ghost()
                     .tooltip(if src == Src::Unstaged {
                         tips::STAGE_ALL.text(cx)
@@ -1720,7 +1715,7 @@ impl GittiApp {
                 Button::new(("group-discard", ix))
                     .probe(format!("group-discard:{}", group.name()))
                     .label("Discard")
-                    .xsmall()
+                    .xs()
                     .ghost()
                     .tooltip(discard_tip)
                     .on_click(cx.listener(move |this, _, w, cx| {
@@ -1732,7 +1727,7 @@ impl GittiApp {
                 Button::new(("group-stage", ix))
                     .probe(format!("group-stage:{}", group.name()))
                     .label("Stage")
-                    .xsmall()
+                    .xs()
                     .ghost()
                     .tooltip(stage_tip)
                     .on_click(cx.listener(move |this, _, w, cx| {
@@ -1967,7 +1962,7 @@ impl GittiApp {
                 Button::new(("changes-only", ix))
                     .probe(format!("changes-only:{ix}"))
                     .label("Show Changes Only")
-                    .xsmall()
+                    .xs()
                     .ghost()
                     .tooltip("Hide the unchanged lines shown (Esc: in every file)")
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -1988,7 +1983,7 @@ impl GittiApp {
                         Button::new(("discard-file", ix))
                             .probe(format!("file-discard:{ix}"))
                             .label("Discard")
-                            .xsmall()
+                            .xs()
                             .ghost()
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
@@ -1999,7 +1994,7 @@ impl GittiApp {
                         Button::new(("stage-file", ix))
                             .probe(format!("file-stage:{ix}"))
                             .label("Stage File")
-                            .xsmall()
+                            .xs()
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
                                 this.stage_file(src, file, w, cx)
@@ -2011,7 +2006,7 @@ impl GittiApp {
                     Button::new(("unstage-file", ix))
                         .probe(format!("file-unstage:{ix}"))
                         .label("Unstage File")
-                        .xsmall()
+                        .xs()
                         .on_click(cx.listener(move |this, _, w, cx| {
                             cx.stop_propagation();
                             this.stage_file(src, file, w, cx)
@@ -2035,7 +2030,7 @@ impl GittiApp {
                         Button::new(("conflict-choice", ix * 8 + action as usize))
                             .probe(format!("conflict-choice:{ix}:{action:?}"))
                             .label(action.button_label())
-                            .xsmall()
+                            .xs()
                             .when(action != gitti_core::conflict::ConflictAction::Delete, |b| {
                                 b.ghost()
                             })
@@ -2059,29 +2054,37 @@ impl GittiApp {
                             .probe(format!("resolve-split:{ix}"))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .child(
-                                DropdownButton::new(("resolve", ix))
-                                    .button(
+                                h_flex()
+                                    .child(
                                         Button::new(("resolve-main", ix))
                                             .probe(format!("resolve:{ix}"))
                                             .label("Resolve Conflicts")
                                             .tooltip("Open in Merge Editor — ▾ for take ours / theirs")
-                                            .xsmall()
-                                            .ghost()
+                                            .xs()
+                                            .split_main()
                                             .on_click(cx.listener(move |this, _, w, cx| {
                                                 cx.stop_propagation();
                                                 this.open_merge_editor(file, w, cx)
                                             })),
                                     )
-                                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                                        super::menus::conflict_menu(menu, &app, file, choices.clone())
-                                    }),
+                                    .child(
+                                        Button::new(("resolve-more", ix))
+                                            .icon(IconName::ChevronDown)
+                                            .xsmall()
+                                            .h(rems(1.125))
+                                            .split_more()
+                                            .tooltip("Take ours / theirs, or other ways to resolve")
+                                            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                                                super::menus::conflict_menu(menu, &app, file, choices.clone())
+                                            }),
+                                    ),
                             ),
                     )
                     .child(
                         Button::new(("mark-resolved", ix))
                             .probe(format!("mark-resolved:{ix}"))
                             .label("Mark Resolved")
-                            .xsmall()
+                            .xs()
                             .tooltip("Stage the file as it is now in the working directory")
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
@@ -2120,7 +2123,6 @@ impl GittiApp {
             .bg(p.bg_hunk_header)
             .border_b_1()
             .border_color(p.border)
-            .font_family(mono_font())
             .text_size(px(self.settings.diff_font_size - 1.))
             .text_color(p.text_muted)
             .child(
@@ -2130,7 +2132,15 @@ impl GittiApp {
                     .flex_none()
                     .bg(p.accent.opacity(0.7)),
             )
-            .child(div().flex_1().min_w_0().truncate().child(h.header()));
+            // Only the `@@ … @@` line is monospace: the buttons keep the UI font.
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(mono_font())
+                    .child(h.header()),
+            );
         let lines_sel = self.line_sel.clone().filter(|_| n_sel > 0);
         let selection = move |sel: &Option<crate::rows::LineSel>| {
             sel.as_ref()
@@ -2212,7 +2222,7 @@ impl GittiApp {
                             } else {
                                 "Discard Hunk".into()
                             })
-                            .xsmall()
+                            .xs()
                             .ghost()
                             .tooltip(discard_tip)
                             .on_click(cx.listener(move |this, _, w, cx| {
@@ -2249,7 +2259,7 @@ impl GittiApp {
                             } else {
                                 "Stage Hunk".into()
                             })
-                            .xsmall()
+                            .xs()
                             .tooltip(stage_tip)
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 this.apply_selection(
@@ -2277,7 +2287,7 @@ impl GittiApp {
                         } else {
                             "Unstage Hunk".into()
                         })
-                        .xsmall()
+                        .xs()
                         .tooltip(unstage_tip)
                         .on_click(cx.listener(move |this, _, w, cx| {
                             this.apply_selection(

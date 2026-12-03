@@ -3,11 +3,12 @@
 
 use gitti_core::ops::ConfigScope;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::{DEFAULT_DIFF_FONT, DEFAULT_UI_FONT, Palette, PaletteExt as _};
 
@@ -15,18 +16,22 @@ use crate::theme::{DEFAULT_DIFF_FONT, DEFAULT_UI_FONT, Palette, PaletteExt as _}
 pub enum Section {
     #[default]
     Appearance,
+    /// The commit list and the sidebar: what they show and in which order.
+    Lists,
     Diff,
-    History,
+    /// Programs gitti starts or uses: editor, terminal, spell checker, custom commands.
+    Tools,
     GitLog,
     Git,
     Shortcuts,
 }
 
 impl Section {
-    const ALL: [Section; 6] = [
+    const ALL: [Section; 7] = [
         Section::Appearance,
+        Section::Lists,
         Section::Diff,
-        Section::History,
+        Section::Tools,
         Section::GitLog,
         Section::Git,
         Section::Shortcuts,
@@ -35,8 +40,9 @@ impl Section {
     fn title(self) -> &'static str {
         match self {
             Section::Appearance => "Appearance",
+            Section::Lists => "History & Sidebar",
             Section::Diff => "Diff",
-            Section::History => "History",
+            Section::Tools => "Editor & Tools",
             Section::GitLog => "Git Command Log",
             Section::Git => "Git Config & Identity",
             Section::Shortcuts => "Keyboard Shortcuts",
@@ -205,8 +211,9 @@ impl GittiApp {
 
         let content = match self.settings_section {
             Section::Appearance => self.settings_appearance(&p, cx),
+            Section::Lists => self.settings_lists(&p, cx),
             Section::Diff => self.settings_diff(&p, cx),
-            Section::History => self.settings_history(&p, cx),
+            Section::Tools => self.settings_tools(&p, cx),
             Section::GitLog => self.settings_git_log(&p, cx),
             Section::Git => self.settings_git(&p, cx),
             Section::Shortcuts => {
@@ -269,7 +276,7 @@ impl GittiApp {
                                 .child(
                                     Button::new("settings-close")
                                         .label("Done")
-                                        .small()
+                                        .sm()
                                         .primary()
                                         .ml_3()
                                         .tooltip(crate::shortcuts::CLOSE_SETTINGS.text(cx))
@@ -318,6 +325,7 @@ impl GittiApp {
     fn settings_appearance(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let s = &self.settings;
         vec![
+            self.settings_theme(p, cx),
             setting_row(
                 p,
                 "Interface font size",
@@ -359,56 +367,26 @@ impl GittiApp {
                 &format!("Back to {DEFAULT_UI_FONT:.0} / {DEFAULT_DIFF_FONT:.0} pt."),
                 Button::new("reset-fonts")
                     .label("Reset")
-                    .small()
+                    .sm()
                     .tooltip(crate::shortcuts::RESET_FONTS.text(cx))
                     .on_click(
                         cx.listener(|this, _, _, cx| this.update_settings(cx, |s| s.reset_zoom())),
                     )
                     .into_any_element(),
             ),
-            self.settings_theme(p, cx),
             self.settings_text_antialiasing(p, cx),
-            setting_row(
-                p,
-                "Sidebar",
-                "Branches, remotes, tags and stashes on the left (View ▸ Toggle Sidebar).",
-                switch(p, "sw-sidebar", s.show_sidebar, cx, |this, w, cx| {
-                    this.toggle_sidebar(w, cx)
-                }),
-            ),
-            setting_row(
-                p,
-                "Show the main worktree when it is the only one",
-                &format!(
-                    "The repository's folder under WORKTREES also without linked worktrees, for \
-                     its menu: Copy Path, Copy SHA, Open in Terminal, Reveal in {}.",
-                    gitti_core::desktop::file_manager_name()
-                ),
-                switch(p, "sw-main-wt", s.show_main_worktree_alone, cx, |this, _, cx| {
-                    this.toggle_main_worktree_alone(cx)
-                }),
-            ),
-            setting_row(
-                p,
-                "Theme",
-                "Dark. A light theme is on the roadmap.",
-                div()
-                    .text_color(p.text_muted)
-                    .child("Dark")
-                    .into_any_element(),
-            ),
         ]
     }
 
     fn settings_diff(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let s = &self.settings;
-        let mut rows = vec![
+        vec![
             setting_row(
                 p,
-                "Syntax highlighting",
-                "Tree-sitter highlighting of the complete old and new file versions.",
-                switch(p, "sw-syntax", s.syntax_highlight, cx, |this, _, cx| {
-                    this.toggle_syntax(cx)
+                "Ignore whitespace changes",
+                "git diff -w. Staging hunks/lines then stages only the visible changes (⌘⇧W).",
+                switch(p, "sw-ws", s.ignore_whitespace, cx, |this, w, cx| {
+                    this.toggle_whitespace(w, cx)
                 }),
             ),
             setting_row(
@@ -421,11 +399,40 @@ impl GittiApp {
             ),
             setting_row(
                 p,
-                "Ignore whitespace changes",
-                "git diff -w. Staging hunks/lines then stages only the visible changes (⌘⇧W).",
-                switch(p, "sw-ws", s.ignore_whitespace, cx, |this, w, cx| {
-                    this.toggle_whitespace(w, cx)
+                "Context lines",
+                "Unchanged lines shown around each change. The working directory keeps at least 1 so line staging works.",
+                stepper(
+                    p,
+                    "ctx",
+                    s.diff_context.to_string(),
+                    cx,
+                    |this, d, w, cx| {
+                        let n = (this.settings.diff_context as i32 + d as i32).max(0) as u32;
+                        this.set_context_lines(n, w, cx)
+                    },
+                ),
+            ),
+            setting_row(
+                p,
+                "Syntax highlighting",
+                "Tree-sitter highlighting of the complete old and new file versions.",
+                switch(p, "sw-syntax", s.syntax_highlight, cx, |this, _, cx| {
+                    this.toggle_syntax(cx)
                 }),
+            ),
+            setting_row(
+                p,
+                "Highlight changed characters",
+                "How much the changed part of a similar - / + line pair is lightened (and its \
+                 text with it), in percent; 0 = off. With ignore whitespace on, whitespace \
+                 changes are not marked. Shared with gitty.",
+                stepper(
+                    p,
+                    "intraline",
+                    format!("{} %", s.intraline_strength),
+                    cx,
+                    |this, d, _, cx| this.step_intraline_strength(d as i32, cx),
+                ),
             ),
             setting_row(
                 p,
@@ -448,35 +455,13 @@ impl GittiApp {
                     |this, _, cx| this.toggle_tree_style(cx),
                 ),
             ),
-            setting_row(
-                p,
-                "Context lines",
-                "Unchanged lines shown around each change. The working directory keeps at least 1 so line staging works.",
-                stepper(
-                    p,
-                    "ctx",
-                    s.diff_context.to_string(),
-                    cx,
-                    |this, d, w, cx| {
-                        let n = (this.settings.diff_context as i32 + d as i32).max(0) as u32;
-                        this.set_context_lines(n, w, cx)
-                    },
-                ),
-            ),
-            setting_row(
-                p,
-                "Highlight changed characters",
-                "How much the changed part of a similar - / + line pair is lightened (and its \
-                 text with it), in percent; 0 = off. With ignore whitespace on, whitespace \
-                 changes are not marked. Shared with gitty.",
-                stepper(
-                    p,
-                    "intraline",
-                    format!("{} %", s.intraline_strength),
-                    cx,
-                    |this, d, _, cx| this.step_intraline_strength(d as i32, cx),
-                ),
-            ),
+        ]
+    }
+
+    /// Editor, terminal, spell checking, custom commands: programs gitti starts or uses.
+    fn settings_tools(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let s = &self.settings;
+        let mut rows = vec![
             setting_row(
                 p,
                 "Editor",
@@ -490,12 +475,39 @@ impl GittiApp {
                     } else {
                         format!("{}…", s.editor_command)
                     })
-                    .small()
+                    .sm()
                     .on_click(cx.listener(|this, _, w, cx| this.editor_command_dialog(w, cx)))
                     .into_any_element(),
             ),
         ];
         rows.extend(self.settings_terminal(p, cx));
+        rows.push(setting_row(
+            p,
+            "Spell checking",
+            if cfg!(any(target_os = "macos", target_os = "windows")) {
+                "Underline misspelled words in commit, tag, merge and stash messages — the \
+                 system's checker, English + your preferred languages. Right click a word \
+                 for suggestions."
+            } else {
+                "Underline misspelled words in commit, tag, merge and stash messages (not \
+                 available on this platform yet)."
+            },
+            switch(p, "sw-spell", s.spell_check, cx, |this, _, cx| this.toggle_spell_check(cx)),
+        ));
+        rows.push(setting_row(
+            p,
+            "Custom commands",
+            "Your own commands for the Repository menu and the palette (Repository ▸ Custom \
+             Commands…), for every repository or only this one.",
+            Button::new("custom-commands")
+                .label("Manage…")
+                .sm()
+                .on_click(cx.listener(|this, _, w, cx| {
+                    this.settings_open = false;
+                    this.custom_commands_manager(w, cx);
+                }))
+                .into_any_element(),
+        ));
         rows
     }
 
@@ -527,7 +539,7 @@ impl GittiApp {
                 .child(
                     Button::new("terminal-command")
                         .label(format!("{label}…"))
-                        .small()
+                        .sm()
                         .on_click(
                             cx.listener(|this, _, w, cx| this.terminal_command_dialog(w, cx)),
                         ),
@@ -614,38 +626,108 @@ impl GittiApp {
         });
     }
 
-    fn settings_history(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let topo = self.settings.topo_order;
-        let option = |id: &'static str, label: &'static str, active: bool, value: bool| {
-            div()
-                .id(id)
-                .px_3()
-                .py_1()
-                .cursor_pointer()
-                .when(active, |d| d.bg(p.accent).text_color(p.accent_text))
-                .when(!active, |d| {
-                    d.bg(p.bg_list)
-                        .text_color(p.text)
-                        .hover(|s| s.bg(p.bg_list_hover))
+    /// The commit list and the sidebar: order, row layout, what the sidebar shows.
+    fn settings_lists(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use gitti_core::branch_order::BranchSort;
+        use gitti_core::list_layout::CommitListLayout;
+        let s = &self.settings;
+        let topo = s.topo_order;
+        let order = [("order-topo", "Topological", true), ("order-date", "Date", false)].map(
+            |(id, label, value)| {
+                crate::button_look::chip(id, label, topo == value)
+                    .on_click(cx.listener(move |this, _, w, cx| {
+                        if this.settings.topo_order != value {
+                            this.update_settings(cx, |s| s.topo_order = value);
+                            this.refresh(true, w, cx);
+                        }
+                    }))
+                    .into_any_element()
+            },
+        );
+        let layout = CommitListLayout::ALL.map(|l| {
+            let (id, label) = match l {
+                CommitListLayout::Auto => ("list-layout-auto", "By width"),
+                CommitListLayout::OneLine => ("list-layout-one", "One line"),
+                CommitListLayout::TwoLines => ("list-layout-two", "Two lines"),
+            };
+            crate::button_look::chip(id, label, s.commit_list_layout == l)
+                .probe(id)
+                .on_click(cx.listener(move |this, _, _, cx| this.set_commit_list_layout(l, cx)))
+                .into_any_element()
+        });
+        let sort = |remote: bool, current: BranchSort, cx: &mut Context<Self>| {
+            let choices: &[BranchSort] = if remote { &BranchSort::REMOTE } else { &BranchSort::LOCAL };
+            choices
+                .iter()
+                .map(|&b| {
+                    let label = match b {
+                        BranchSort::Name => "Name",
+                        BranchSort::Date => "Last commit date",
+                        BranchSort::Recent => "Recently checked out",
+                    };
+                    let id = format!("{}-sort-{b:?}", if remote { "remote" } else { "branch" })
+                        .to_lowercase();
+                    crate::button_look::chip(SharedString::from(id.clone()), label, current == b)
+                        .probe(id)
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_branch_sort(remote, b, cx)))
+                        .into_any_element()
                 })
-                .child(label)
-                .on_click(cx.listener(move |this, _, w, cx| {
-                    if this.settings.topo_order != value {
-                        this.update_settings(cx, |s| s.topo_order = value);
-                        this.refresh(true, w, cx);
-                    }
-                }))
+                .collect::<Vec<_>>()
         };
-        vec![setting_row(
-            p,
-            "Commit order",
-            "Topological keeps branches together (like git log --graph); date sorts strictly by commit time (⌘T).",
-            h_flex()
-                .gap_1()
-                .child(option("order-topo", "Topological", topo, true))
-                .child(option("order-date", "Date", !topo, false))
-                .into_any_element(),
-        )]
+        let local_sort = sort(false, s.branch_sort, cx);
+        let remote_sort = sort(true, s.remote_branch_sort, cx);
+        vec![
+            choice_row(
+                p,
+                "Commit order",
+                "Topological keeps branches together (like git log --graph); date sorts \
+                 strictly by commit time (⌘T). Shared with gitty.",
+                order,
+            ),
+            choice_row(
+                p,
+                "Commit list rows",
+                "Subject, author and date in one row, or the subject on a line of its own with \
+                 badges, author and date below it. By width: two lines when the list is narrow \
+                 (View ▸ … Commit List). Shared with gitty, where By width keeps one line and \
+                 drops the author column.",
+                layout,
+            ),
+            setting_row(
+                p,
+                "Sidebar",
+                "Branches, remotes, tags and stashes on the left (View ▸ Toggle Sidebar). Shared \
+                 with gitty.",
+                switch(p, "sw-sidebar", s.show_sidebar, cx, |this, w, cx| {
+                    this.toggle_sidebar(w, cx)
+                }),
+            ),
+            choice_row(
+                p,
+                "Branch order",
+                "BRANCHES in the sidebar: by name, newest last commit first, or the ones you \
+                 checked out last first. Pinned branches stay on top. Shared with gitty.",
+                local_sort,
+            ),
+            choice_row(
+                p,
+                "Remote branch order",
+                "REMOTES in the sidebar: by name or newest last commit first. Shared with gitty.",
+                remote_sort,
+            ),
+            setting_row(
+                p,
+                "Show the main worktree when it is the only one",
+                &format!(
+                    "The repository's folder under WORKTREES also without linked worktrees, for \
+                     its menu: Copy Path, Copy SHA, Open in Terminal, Reveal in {}.",
+                    gitti_core::desktop::file_manager_name()
+                ),
+                switch(p, "sw-main-wt", s.show_main_worktree_alone, cx, |this, _, cx| {
+                    this.toggle_main_worktree_alone(cx)
+                }),
+            ),
+        ]
     }
 
     fn settings_git_log(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -684,8 +766,8 @@ impl GittiApp {
                 "Log file",
                 &path.display().to_string(),
                 Button::new("reveal-log")
-                    .label("Show in Finder")
-                    .small()
+                    .label(format!("Show in {}", gitti_core::desktop::file_manager_name()))
+                    .sm()
                     .on_click(move |_, _, cx| cx.reveal_path(&path))
                     .into_any_element(),
             ));
@@ -699,16 +781,13 @@ impl GittiApp {
             (Some(n), Some(m)) => format!("{n} <{m}>"),
             _ => "not configured".to_string(),
         };
-        let spell_switch = switch(p, "sw-spell", self.settings.spell_check, cx, |this, _, cx| {
-            this.toggle_spell_check(cx)
-        });
         let button =
             |id: &'static str,
              label: &'static str,
              f: fn(&mut GittiApp, &mut Window, &mut Context<GittiApp>)| {
                 Button::new(id)
                     .label(label)
-                    .small()
+                    .sm()
                     .on_click(cx.listener(move |this, _, w, cx| {
                         this.settings_open = false;
                         f(this, w, cx);
@@ -717,19 +796,6 @@ impl GittiApp {
             };
         vec![
             setting_row(p, "Committing as", &identity, div().into_any_element()),
-            setting_row(
-                p,
-                "Spell checking",
-                if cfg!(any(target_os = "macos", target_os = "windows")) {
-                    "Underline misspelled words in commit, tag, merge and stash messages — the \
-                     system's checker, English + your preferred languages. Right click a word \
-                     for suggestions."
-                } else {
-                    "Underline misspelled words in commit, tag, merge and stash messages (not \
-                     available on this platform yet)."
-                },
-                spell_switch,
-            ),
             setting_row(
                 p,
                 "This repository",
@@ -801,19 +867,8 @@ impl GittiApp {
             let active = aa == current;
             let id = SharedString::from(format!("text-aa-{}", aa.id()));
             chips = chips.child(
-                div()
-                    .id(id.clone())
+                crate::button_look::chip(id.clone(), aa.name(), active)
                     .probe(id.to_string())
-                    .px_3()
-                    .py_1()
-                    .cursor_pointer()
-                    .when(active, |d| d.bg(p.accent).text_color(p.accent_text))
-                    .when(!active, |d| {
-                        d.bg(p.bg_list)
-                            .text_color(p.text)
-                            .hover(|s| s.bg(p.bg_list_hover))
-                    })
-                    .child(aa.name())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if this.settings.text_antialiasing != aa {
                             this.update_settings(cx, |s| s.text_antialiasing = aa);
@@ -873,19 +928,8 @@ impl GittiApp {
             let active = layout == current;
             let id = SharedString::from(format!("kb-layout-{}", layout.id()));
             chips = chips.child(
-                div()
-                    .id(id.clone())
+                crate::button_look::chip(id.clone(), layout.name(), active)
                     .probe(id.to_string())
-                    .px_3()
-                    .py_1()
-                    .cursor_pointer()
-                    .when(active, |d| d.bg(p.accent).text_color(p.accent_text))
-                    .when(!active, |d| {
-                        d.bg(p.bg_list)
-                            .text_color(p.text)
-                            .hover(|s| s.bg(p.bg_list_hover))
-                    })
-                    .child(layout.name())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.choose_keyboard_layout(layout, cx)
                     })),
@@ -1091,6 +1135,33 @@ fn setting_row(p: &Palette, title: &str, description: &str, control: AnyElement)
         .into_any_element()
 }
 
+/// A setting with a few choices: title and description, the choices below them (as the
+/// theme, text smoothing and keyboard layout rows).
+fn choice_row(
+    p: &Palette,
+    title: &str,
+    description: &str,
+    choices: impl IntoIterator<Item = AnyElement>,
+) -> AnyElement {
+    v_flex()
+        .w_full()
+        .gap_2()
+        .py_1()
+        .child(
+            v_flex()
+                .gap(px(2.))
+                .child(div().text_color(p.text_strong).child(title.to_string()))
+                .child(
+                    div()
+                        .text_color(p.text_muted)
+                        .whitespace_normal()
+                        .child(crate::theme::keys_hint(description)),
+                ),
+        )
+        .child(h_flex().flex_wrap().gap_1().children(choices))
+        .into_any_element()
+}
+
 /// An on/off switch.
 fn switch(
     p: &Palette,
@@ -1102,19 +1173,8 @@ fn switch(
     div()
         .id(id)
         .probe(format!("setting:{id}"))
-        .w(rems(2.5))
-        .h(rems(1.375))
         .cursor_pointer()
-        .bg(if on { p.accent } else { p.bg_list_hover })
-        .border_1()
-        .border_color(if on { p.accent } else { p.border })
-        .child(
-            div()
-                .size(rems(1.))
-                .mt(rems(0.125))
-                .ml(if on { rems(1.25) } else { rems(0.125) })
-                .bg(if on { p.accent_text } else { p.text_muted }),
-        )
+        .child(crate::button_look::switch_track(p, on))
         .on_click(cx.listener(move |this, _, w, cx| toggle(this, w, cx)))
         .into_any_element()
 }
@@ -1134,7 +1194,7 @@ fn stepper(
         .child(
             Button::new(SharedString::from(format!("{id}-dec")))
                 .label("−")
-                .small()
+                .sm()
                 .on_click(cx.listener(move |this, _, w, cx| dec(this, -1.0, w, cx))),
         )
         .child(
@@ -1147,7 +1207,7 @@ fn stepper(
         .child(
             Button::new(SharedString::from(format!("{id}-inc")))
                 .label("+")
-                .small()
+                .sm()
                 .on_click(cx.listener(move |this, _, w, cx| step(this, 1.0, w, cx))),
         )
         .into_any_element()
