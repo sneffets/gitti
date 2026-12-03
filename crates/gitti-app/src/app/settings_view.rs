@@ -366,6 +366,7 @@ impl GittiApp {
                     )
                     .into_any_element(),
             ),
+            self.settings_theme(p, cx),
             self.settings_text_antialiasing(p, cx),
             setting_row(
                 p,

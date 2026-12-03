@@ -52,8 +52,8 @@ pub fn lift(strength: u32) -> f32 {
     MAX_LIFT * strength.min(100) as f32 / 100.
 }
 
-/// `rgb` with its HSL lightness raised by `lift` (capped below white); hue and saturation
-/// stay. For the frontends' palettes (gitti works on `Hsla` directly, gitty on RGB).
+/// `rgb` with its HSL lightness raised by `lift` (capped below white; a negative `lift`
+/// darkens, for light palettes, capped above black); hue and saturation stay. For the frontends' palettes (gitti works on `Hsla` directly, gitty on RGB).
 pub fn lighten_rgb([r, g, b]: [u8; 3], lift: f32) -> [u8; 3] {
     let (r, g, b) = (r as f32 / 255., g as f32 / 255., b as f32 / 255.);
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));
@@ -72,7 +72,7 @@ pub fn lighten_rgb([r, g, b]: [u8; 3], lift: f32) -> [u8; 3] {
         };
         (h / 6., s)
     };
-    let l = (l + lift).min(0.97);
+    let l = (l + lift).clamp(0.03, 0.97);
     let c = (1. - (2. * l - 1.).abs()) * s;
     let x = c * (1. - ((h * 6.) % 2. - 1.).abs());
     let m = l - c / 2.;
@@ -594,6 +594,9 @@ mod tests {
         assert!(r > 0x38 && g > 0x75 && b > 0x7a && g > r && b > r, "{r:x}{g:x}{b:x}");
         assert_eq!(lighten_rgb([0x80, 0x80, 0x80], 0.25), [0xc0, 0xc0, 0xc0]);
         assert!(lighten_rgb([0xf0, 0xf0, 0xf0], 0.25)[0] < 255);
+        // Negative: darker (light palettes), above black.
+        assert_eq!(lighten_rgb([0x80, 0x80, 0x80], -0.25), [0x40, 0x40, 0x40]);
+        assert!(lighten_rgb([0x10, 0x10, 0x10], -0.25)[0] > 0);
         assert_eq!(lift(0), 0.);
         assert_eq!(lift(250), MAX_LIFT);
     }

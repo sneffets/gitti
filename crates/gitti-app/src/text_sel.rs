@@ -192,7 +192,7 @@ pub fn overlay_mark(
         s.background_color = Some(bg);
         let c = s.color.unwrap_or(fg);
         s.color = Some(Hsla {
-            l: (c.l + lift).min(0.97),
+            l: (c.l + lift).clamp(0.03, 0.97),
             ..c
         });
     })

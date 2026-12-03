@@ -142,6 +142,13 @@ fn run() -> Result<()> {
     app.watch_ready = _watcher.is_none();
     app.pal.depth = theme::ColorDepth::detect(script.is_some());
     if let Some(script) = script {
+        // Scripted runs don't ask a terminal: `GITTY_TERMINAL_BG=light|dark` plays its answer.
+        app.term_bg = match std::env::var("GITTY_TERMINAL_BG").as_deref() {
+            Ok("light") => Some(theme::Appearance::Light),
+            Ok("dark") => Some(theme::Appearance::Dark),
+            _ => None,
+        };
+        app.apply_theme();
         // A script's outside writes (`write:`) must not come before the watches are in
         // place (macOS / Windows miss them then).
         let until = std::time::Instant::now() + Duration::from_secs(5);
@@ -154,6 +161,11 @@ fn run() -> Result<()> {
 }
 
 fn run_terminal(mut app: App, tx: mpsc::Sender<Msg>, rx: Receiver<Msg>) -> Result<()> {
+    // The terminal's background for the Auto theme, asked before anything else reads the
+    // terminal's input (one round trip; dark when it doesn't say).
+    app.term_bg = gitti_core::terminal_bg::detect();
+    app.apply_theme();
+    gitti_core::startup::mark("terminal background query");
     let enhanced = matches!(
         ratatui::crossterm::terminal::supports_keyboard_enhancement(),
         Ok(true)

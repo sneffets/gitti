@@ -189,6 +189,8 @@ pub fn run() {
         .run(move |cx| {
             gitti_core::startup::mark("GPU / window system ready");
             init(cx);
+            // The saved theme (light / dark / like the OS) before the first window.
+            theme::apply_theme(theme::Settings::load().theme, None, cx);
             // Linux has no system dialog for questions: gitti draws its own.
             if prompt::wanted() {
                 prompt::install(cx);
@@ -837,6 +839,21 @@ pub mod testing {
         (
             crate::theme::Settings::load().text_antialiasing.id(),
             format!("{:?}", cx.text_rendering_mode()),
+        )
+    }
+
+    /// The theme: the saved choice (`system` / `light` / `dark`), the palette shown and
+    /// the component theme's mode (`light` / `dark`).
+    pub fn theme(cx: &App) -> (String, &'static str, &'static str) {
+        let saved = serde_json::to_value(crate::theme::Settings::load().theme)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default();
+        let name = |dark: bool| if dark { "dark" } else { "light" };
+        (
+            saved,
+            name(cx.global::<crate::theme::Palette>().is_dark()),
+            name(gpui_kit::component::Theme::global(cx).is_dark()),
         )
     }
 
@@ -1556,6 +1573,9 @@ actions!(gitti, [StashSelection, RenameStash]);
 // View ▸ Auto / One-Line / Two-Line Commit List; handlers in `app/commit_list.rs`.
 actions!(gitti, [CommitListAuto, CommitListOneLine, CommitListTwoLines]);
 
+// View ▸ System / Light / Dark Theme; handlers in `app/theme_ui.rs`.
+actions!(gitti, [ThemeSystem, ThemeLight, ThemeDark]);
+
 // View ▸ Sort (Remote) Branches by …, Branch ▸ Delete Branches… / Clean Up Merged
 // Branches… / Fast-Forward All Branches; handlers in `app/branch_list.rs`.
 actions!(
@@ -1736,6 +1756,7 @@ fn menu(name: &str, items: Vec<MenuItem>) -> Menu {
 fn menu_bar() -> Vec<Menu> {
     use gitti_core::branch_order::BranchSort;
     use gitti_core::list_layout::CommitListLayout;
+    use gitti_core::theme_choice::{Frontend, ThemeChoice};
     let file_manager = gitti_core::desktop::file_manager_name();
     vec![
         menu(
@@ -1779,6 +1800,11 @@ fn menu_bar() -> Vec<Menu> {
                 MenuItem::action("Bigger Diff Font", ZoomDiffIn),
                 MenuItem::action("Smaller Diff Font", ZoomDiffOut),
                 MenuItem::action("Reset Font Size", ResetZoom),
+                MenuItem::separator(),
+                // (The palette marks the current choice, the menu can't.)
+                MenuItem::action(ThemeChoice::System.label(Frontend::Gitti), ThemeSystem),
+                MenuItem::action(ThemeChoice::Light.label(Frontend::Gitti), ThemeLight),
+                MenuItem::action(ThemeChoice::Dark.label(Frontend::Gitti), ThemeDark),
                 MenuItem::separator(),
                 MenuItem::action("Toggle Topo/Date Order", ToggleOrder),
                 // (The palette marks the current choice, the menu can't.)

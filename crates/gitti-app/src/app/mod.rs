@@ -57,6 +57,7 @@ mod settings_view;
 mod sidebar;
 mod signers;
 mod stash_ui;
+mod theme_ui;
 mod signing_keys;
 mod spell_ui;
 mod startup_ui;
@@ -942,6 +943,9 @@ impl GittiApp {
         self.sync_keyboard_layout(cx);
         let rows_changed = fresh.wrap_lines != self.settings.wrap_lines;
         crate::theme::apply_text_antialiasing(fresh.text_antialiasing, cx);
+        if fresh.theme != self.settings.theme {
+            crate::theme::apply_theme(fresh.theme, None, cx);
+        }
         self.settings = fresh;
         self.apply_log_persistence();
         if rows_changed {
@@ -2894,6 +2898,9 @@ impl GittiApp {
         f(&mut self.settings);
         crate::store::save_changed_settings(&before, &self.settings);
         crate::theme::apply_text_antialiasing(self.settings.text_antialiasing, cx);
+        if before.theme != self.settings.theme {
+            crate::theme::apply_theme(self.settings.theme, None, cx);
+        }
         cx.notify();
     }
 
@@ -3968,6 +3975,7 @@ impl Render for GittiApp {
         let root = self.pick_several_actions(root, cx);
         let root = self.patch_actions(root, cx);
         let root = self.list_layout_actions(root, cx);
+        let root = self.theme_actions(root, cx);
         let root = self.branch_list_actions(root, cx);
         let root = self.worktree_actions(root, cx);
         let root = self.submodule_actions(root, cx);

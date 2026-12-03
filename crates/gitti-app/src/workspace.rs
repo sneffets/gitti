@@ -172,6 +172,13 @@ impl Workspace {
             quit_pending: None,
             quits_fired: 0,
         };
+        // The OS switching between light and dark: followed with the System theme (the
+        // window's appearance first, which on Linux may know better than the app's).
+        crate::theme::on_system_appearance_changed(window, cx);
+        cx.observe_window_appearance(window, |_, window, cx| {
+            crate::theme::on_system_appearance_changed(window, cx)
+        })
+        .detach();
         // Scripted runs (tests) show exactly the given repository.
         if !scripted {
             this.saved_tabs = crate::store::SavedTabs::load();

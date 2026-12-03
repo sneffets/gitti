@@ -973,3 +973,48 @@ fn pane_separators_are_thin_lines_coloured_by_focus() {
     assert_eq!(run_at(&b[3], 68), (frame.into(), list_bg.into(), "│".into()), "{out}");
     assert_eq!(run_at(&b[2], 68).2, "│", "{out}");
 }
+
+/// The theme: Auto follows the terminal's background (`GITTY_TERMINAL_BG` plays the
+/// terminal's answer), "Dark Theme" / "Light Theme" in the palette switch at once and are
+/// stored (shared with gitti), so the next run keeps them whatever the terminal says.
+#[gitti_test::test]
+fn theme_from_the_palette_and_the_terminal() {
+    let dir = repo();
+    let d = dir.path();
+    let config = tempfile::tempdir().unwrap();
+    // The backgrounds of a row's cells: (r, g, b) of every `bg=Rgb(…)`.
+    let bgs = |block: &str| -> Vec<(u8, u8, u8)> {
+        block
+            .split("bg=Rgb(")
+            .skip(1)
+            .filter_map(|s| {
+                let v: Vec<u8> = s.split(')').next()?.split(", ").filter_map(|n| n.parse().ok()).collect();
+                (v.len() == 3).then(|| (v[0], v[1], v[2]))
+            })
+            .collect()
+    };
+    // Most runs of the row (badges have their own colours).
+    let most = |block: &str, f: fn(u8, u8, u8) -> bool| {
+        let b = bgs(block);
+        !b.is_empty() && b.iter().filter(|&&(r, g, b)| f(r, g, b)).count() * 4 >= b.len() * 3
+    };
+    let light = |block: &str| most(block, |r, g, b| r > 180 && g > 180 && b > 180);
+    let dark = |block: &str| most(block, |r, g, b| r < 140 && g < 140 && b < 140);
+    let script = "cells:0;cells:3;key:ctrl-p;type:dark theme;key:enter;cells:0;cells:3";
+    let out = gitty_env(d, config.path(), "120x12", &[("GITTY_TERMINAL_BG", "light")], script);
+    let blocks: Vec<&str> = out.split("\n\n").filter(|b| b.contains("bg=")).collect();
+    assert!(blocks.len() >= 4, "{out}");
+    assert!(light(blocks[0]) && light(blocks[1]), "Auto on a light terminal: {out}");
+    assert!(dark(blocks[2]) && dark(blocks[3]), "Dark Theme: {out}");
+    // Stored: dark although the terminal is light; then Light Theme on a dark terminal.
+    let script = "cells:3;key:ctrl-p;type:light theme;key:enter;cells:3";
+    let out = gitty_env(d, config.path(), "120x12", &[("GITTY_TERMINAL_BG", "dark")], script);
+    let blocks: Vec<&str> = out.split("\n\n").filter(|b| b.contains("bg=")).collect();
+    assert!(blocks.len() >= 2, "{out}");
+    assert!(dark(blocks[0]), "the stored Dark Theme: {out}");
+    assert!(light(blocks[1]), "Light Theme: {out}");
+    // Auto without an answer: dark.
+    let out = gitty_env(d, config.path(), "120x12", &[], "key:ctrl-p;type:auto theme;key:enter;cells:3");
+    let blocks: Vec<&str> = out.split("\n\n").filter(|b| b.contains("bg=")).collect();
+    assert!(blocks.first().is_some_and(|b| dark(b)), "Auto, no answer: {out}");
+}

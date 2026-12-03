@@ -75,6 +75,8 @@ pub fn main() {
         ("changes_only", changes_only),
         ("keyboard_layout", keyboard_layout),
         ("text_antialiasing", text_antialiasing),
+        ("theme_choice", theme_choice),
+        ("theme_menu", theme_menu),
     ];
     common::run(tests, |name| {
         CURRENT.with(|c| *c.borrow_mut() = name.to_string());
@@ -2485,6 +2487,41 @@ fn text_antialiasing(ui: &mut Ui) {
             ui.fail(format!("{chip}: saved / live {got:?}, expected ({saved}, {mode})"));
         }
     }
+}
+
+/// Settings ▸ Appearance ▸ Theme and View ▸ … Theme: the palette and the component theme
+/// switch at once, the choice is saved (shared with gitty); System follows the OS (the
+/// test platform says light). Ends dark, as the other scenarios expect.
+fn theme_choice(ui: &mut Ui) {
+    ui.step("settings:appearance");
+    for (chip, saved, shown) in [
+        ("theme-light", "light", "light"),
+        ("theme-dark", "dark", "dark"),
+        ("theme-system", "system", "light"),
+    ] {
+        ui.click_on(chip, MouseButton::Left);
+        let got = ui.cx.update(|cx| testing::theme(cx));
+        if got != (saved.to_string(), shown, shown) {
+            ui.fail(format!("{chip}: saved / palette / components {got:?}, expected {saved} {shown}"));
+        }
+    }
+    ui.step("action:gitti::ThemeDark");
+}
+
+/// View ▸ Dark / Light Theme switch at once; the light window keeps the layout
+/// invariants. Ends dark.
+fn theme_menu(ui: &mut Ui) {
+    ui.step("action:gitti::ThemeDark");
+    let got = ui.cx.update(|cx| testing::theme(cx));
+    if got != ("dark".to_string(), "dark", "dark") {
+        ui.fail(format!("View ▸ Dark Theme: {got:?}"));
+    }
+    ui.step("action:gitti::ThemeLight");
+    if ui.cx.update(|cx| testing::theme(cx)).1 != "light" {
+        ui.fail("View ▸ Light Theme: still dark".into());
+    }
+    ui.check("light theme");
+    ui.step("action:gitti::ThemeDark");
 }
 
 /// A git command whose output has a web link (as a push's "Create a pull request:
