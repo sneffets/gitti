@@ -55,6 +55,18 @@ make_app_bundle() {
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+  <!-- Folders and files dropped onto the Dock icon / "Open With" open their repository;
+       rank None: gitti is never made the default app for anything. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Folder or file in a repository</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>LSItemContentTypes</key>
+      <array><string>public.folder</string><string>public.item</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST

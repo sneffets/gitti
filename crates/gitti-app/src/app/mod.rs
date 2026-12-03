@@ -15,6 +15,7 @@ mod context_lines;
 mod config_ui;
 mod conflict_ui;
 mod diff_view;
+mod dropped;
 mod ext_tools;
 mod file_marks;
 mod tree_rows;
@@ -478,6 +479,9 @@ pub struct GittiApp {
     view_anchor: Option<view_anchor::PendingAnchor>,
     /// Go to Commit file hit: show this file once this commit's diff is shown.
     pending_file: Option<(gitti_core::ObjectId, String)>,
+    /// A file dropped onto the window (`dropped.rs`): selected once the working state is
+    /// read.
+    dropped_file: Option<String>,
     /// Compare mode (marked base, its loads and caches).
     compare: compare::CompareState,
     /// Search in Changes: the bar above the list, its scan and hits.
@@ -820,6 +824,7 @@ impl GittiApp {
             file_tab: None,
             view_anchor: None,
             pending_file: None,
+            dropped_file: None,
             compare: Default::default(),
             change_search: Default::default(),
             reflog: Default::default(),
@@ -1150,6 +1155,7 @@ impl GittiApp {
         }
         self.check_compare_base(cx);
         self.refresh_worktree_compare(cx);
+        self.apply_dropped_file(cx);
         // `.mailmap` changed: the shown header's names (the list re-reads its rows).
         if s.mailmap_changed && matches!(&self.detail, Detail::Commit(cv) if cv.compare.is_none()) {
             self.show_selected_commit(cx);

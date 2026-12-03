@@ -64,7 +64,8 @@ impl App {
                 self.message.insert_str(text);
                 self.message_edited();
             }
-            None => {}
+            // Files dragged into the terminal arrive as their paths (`app/pasted.rs`).
+            None => self.on_pasted_paths(text),
         }
         if searching {
             self.start_commit_search();

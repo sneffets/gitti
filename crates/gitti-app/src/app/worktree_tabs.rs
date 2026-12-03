@@ -65,7 +65,7 @@ impl GittiApp {
         rows
     }
 
-    fn has_changes(&self, path: &str) -> bool {
+    pub(super) fn has_changes(&self, path: &str) -> bool {
         let w = &self.working;
         [&w.conflicted, &w.unstaged, &w.staged]
             .iter()

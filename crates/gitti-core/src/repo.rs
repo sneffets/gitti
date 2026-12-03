@@ -340,6 +340,18 @@ pub(crate) fn gix_permissions() -> gix::open::Permissions {
     p
 }
 
+/// The repository containing `path` as gix finds it upwards (the git dir, the work tree,
+/// `core.worktree`), with the permissions every gix handle of the app has. Reads files
+/// only — no git process.
+pub(crate) fn discover(path: &Path) -> gix::Result<gix::Repository> {
+    let trust = gix::sec::trust::Mapping::<gix::open::Options>::default();
+    let trust = gix::sec::trust::Mapping {
+        full: trust.full.permissions(gix_permissions()),
+        reduced: trust.reduced.permissions(gix_permissions()),
+    };
+    Ok(gix::ThreadSafeRepository::discover_opts(path, Default::default(), trust)?.into())
+}
+
 /// Why `path` could not be opened. gix reads SHA-1 and SHA-256 repositories and fails on
 /// any other object format with "configuration could not be loaded"; one git call (on
 /// this error path only) tells that case apart.
@@ -471,15 +483,7 @@ impl Repo {
         if crate::caps::GitCaps::get().missing {
             return Err(OpenError::GitMissing.into());
         }
-        let trust = gix::sec::trust::Mapping::<gix::open::Options>::default();
-        let trust = gix::sec::trust::Mapping {
-            full: trust.full.permissions(gix_permissions()),
-            reduced: trust.reduced.permissions(gix_permissions()),
-        };
-        let repo: gix::Repository =
-            gix::ThreadSafeRepository::discover_opts(path, Default::default(), trust)
-                .map_err(|e| open_error(path, e))?
-                .into();
+        let repo = discover(path).map_err(|e| open_error(path, e))?;
         let workdir = repo
             .workdir()
             .ok_or_else(|| OpenError::Bare(crate::paths::canonical(repo.git_dir())))?

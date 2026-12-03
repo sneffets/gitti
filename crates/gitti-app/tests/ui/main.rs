@@ -17,6 +17,7 @@ mod config_safety;
 mod custom_commands;
 mod ext_tools;
 mod faults;
+mod file_drop;
 mod fs_paths;
 mod hunk_stays;
 mod keys;
@@ -71,6 +72,7 @@ const SUITES: &[(&str, fn())] = &[
     ("toolbar", toolbar::main),
     ("tooltips", tooltips::main),
     ("worktrees", worktrees::main),
+    ("file_drop", file_drop::main),
     ("config_safety", config_safety::main),
     ("lfs", lfs::main),
     ("fs_paths", fs_paths::main),

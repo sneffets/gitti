@@ -17,6 +17,8 @@ use crate::theme::{PaletteExt as _, Settings};
 use crate::{CloneRepository, CloseTab, InitRepository, NextTab, OpenRepository, PrevTab};
 use crate::{OpenRecent, ToggleFullScreen};
 
+mod file_drop;
+
 struct Tab {
     /// Repository work dir (or the path the user gave, if it is no repository).
     path: PathBuf,
@@ -93,6 +95,8 @@ pub struct Workspace {
     quit_pending: Option<QuitTarget>,
     /// How often a waiting quit fired (tests: the test platform's quit does nothing).
     quits_fired: usize,
+    /// Files dragged from outside over the window (`file_drop`): the drop overlay.
+    file_drag: Option<file_drop::FileDrag>,
 }
 
 /// What a quit waiting for git ends: the app (⌘Q, File ▸ Exit) or the window (its close
@@ -171,6 +175,7 @@ impl Workspace {
             _overlay_keys: crate::app::intercept_overlay_keys(cx.weak_entity(), window, cx),
             quit_pending: None,
             quits_fired: 0,
+            file_drag: None,
         };
         // The OS switching between light and dark: followed with the System theme (the
         // window's appearance first, which on Linux may know better than the app's).
@@ -1314,8 +1319,11 @@ impl Render for Workspace {
             .unwrap_or_default();
         crate::theme::sync_rem_size(&settings, window, cx);
         self.sync_menu_availability(cx);
+        self.end_file_drag(cx);
+        let drop_overlay = self.render_drop_overlay(&settings, cx);
         v_flex()
             .size_full()
+            .relative()
             .bg(p.bg_list)
             .text_color(p.text)
             .text_size(settings.ui())
@@ -1330,6 +1338,16 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_next))
             .on_action(cx.listener(Self::on_prev))
             .on_action(cx.listener(Self::on_quit))
+            // Files and folders dragged in from outside open their repository (`file_drop`):
+            // the overlay shows what while they hover, and takes the drop; this one only
+            // gets a drop that comes before the overlay was drawn.
+            .on_drag_move::<ExternalPaths>(cx.listener(|this, ev: &DragMoveEvent<ExternalPaths>, _, cx| {
+                let paths = ev.drag(cx).paths().to_vec();
+                this.file_drag_over(&paths, cx);
+            }))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.open_dropped(paths.paths(), window, cx)
+            }))
             // No tooltips after the pointer left the window.
             .child(crate::tooltip_gate::watcher())
             .child(
@@ -1356,6 +1374,7 @@ impl Render for Workspace {
                         None => d.child(self.render_empty(cx)),
                     }),
             )
+            .children(drop_overlay)
     }
 }
 
