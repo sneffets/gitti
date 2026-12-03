@@ -109,8 +109,9 @@ worktree). Begin a commit in gitti, finish it in gitty in the terminal next to i
 **Light or dark**: both apps have a light and a dark theme (View menu, Settings ▸ Appearance,
 the palette). *System* follows the operating system's setting, also when it changes while
 gitti runs; gitty's *Auto* asks the terminal for its background colour at start (on Windows
-it goes by `COLORFGBG`) and stays dark when the terminal doesn't say. `?` shows the keys, `ctrl-p`
-finds every command.
+it goes by `COLORFGBG`) and stays dark when the terminal doesn't say. Colour schemes (gitti's
+own, Nord, Solarized, Gruvbox and more) each come in both halves and are shared by both apps.
+`?` shows the keys, `ctrl-p` finds every command.
 
 <p align="center">
   <img src="docs/images/gitty-search.svg" alt="gitty's Search in Changes: the query, ten ranked commits and why each matched" width="49%">
