@@ -128,6 +128,9 @@ pub struct SharedSettings {
     pub diff_context: u32,
     pub show_git_log: bool,
     pub log_show_reads: bool,
+    /// The git command log mirrored to a JSON-lines file per repository
+    /// (`paths::log_file_for`), read back at the next start; off: nothing is written.
+    pub persist_git_log: bool,
     /// "Open in Editor" command, see `crate::editor`.
     pub editor_command: String,
     /// Tree-sitter highlighting in diffs.
@@ -174,6 +177,7 @@ impl Default for SharedSettings {
             diff_context: 3,
             show_git_log: false,
             log_show_reads: false,
+            persist_git_log: true,
             editor_command: String::new(),
             syntax_highlight: true,
             merge_single_view: false,

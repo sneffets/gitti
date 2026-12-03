@@ -127,9 +127,6 @@ fn run() -> Result<()> {
     gitti_core::startup::mark("repository opened, askpass ready");
     let _ = gitti_core::startup::expect_tabs(1);
     let repo = Arc::new(repo);
-    // Same log file as gitti, so both show each other's commands.
-    repo.command_log()
-        .set_file(gitti_core::paths::log_file_for(repo.workdir()));
 
     let fs_tx = tx.clone();
     let _watcher = gitti_core::watch::watch(repo.workdir(), move |c| {
@@ -138,6 +135,9 @@ fn run() -> Result<()> {
     .ok();
 
     let mut app = App::new(repo, tx.clone());
+    // Same log file as gitti, so both show each other's commands (unless "Save log to
+    // disk" is off).
+    app.apply_log_persistence();
     // Its first report is still to come.
     app.watch_ready = _watcher.is_none();
     app.pal.depth = theme::ColorDepth::detect(script.is_some());

@@ -236,7 +236,14 @@ impl GittiApp {
         }
 
         let content = match self.settings_section {
-            Section::Appearance => self.settings_appearance(&p, cx),
+            Section::Appearance => {
+                let mut rows = self.settings_appearance(&p, cx);
+                rows.extend(self.settings_text_antialiasing(&p, cx));
+                if let Some(note) = window_env_note() {
+                    rows.push(env_note(&p, "setting:window-env", note));
+                }
+                rows
+            }
             Section::Lists => self.settings_lists(&p, cx),
             Section::Diff => self.settings_diff(&p, cx),
             Section::Tools => self.settings_tools(&p, cx),
@@ -400,7 +407,6 @@ impl GittiApp {
                     )
                     .into_any_element(),
             ),
-            self.settings_text_antialiasing(p, cx),
         ]
     }
 
@@ -533,6 +539,9 @@ impl GittiApp {
             },
             switch(p, "sw-spell", s.spell_check, cx, |this, _, cx| this.toggle_spell_check(cx)),
         ));
+        if let Some(note) = spell_env_note() {
+            rows.push(env_note(p, "setting:spell-env", note));
+        }
         rows.push(setting_row(
             p,
             "Custom commands",
@@ -586,14 +595,7 @@ impl GittiApp {
                 .into_any_element(),
         )];
         if let Some(w) = warning {
-            rows.push(
-                div()
-                    .probe("setting:terminal-warning")
-                    .text_color(p.warning)
-                    .whitespace_normal()
-                    .child(format!("⚠ {w}"))
-                    .into_any_element(),
-            );
+            rows.push(env_note(p, "setting:terminal-warning", w));
         }
         rows
     }
@@ -776,15 +778,17 @@ impl GittiApp {
             setting_row(
                 p,
                 "Show command log panel",
-                "Every git command gitti runs, with duration, exit code and output (⌘⇧L).",
+                "Every git command gitti runs, with duration, exit code and output (⌘⇧L). \
+                 Shared with gitty.",
                 switch(p, "sw-log", s.show_git_log, cx, |this, _, cx| {
                     this.toggle_git_log(cx)
                 }),
             ),
             setting_row(
                 p,
-                "Include queries",
-                "Also list read-only commands such as status, diff and log.",
+                "Also list read-only commands",
+                "Queries such as status, diff and log next to the commands that change \
+                 something. Shared with gitty.",
                 switch(p, "sw-reads", s.log_show_reads, cx, |this, _, cx| {
                     this.update_settings(cx, |s| s.log_show_reads = !s.log_show_reads)
                 }),
@@ -792,7 +796,9 @@ impl GittiApp {
             setting_row(
                 p,
                 "Save log to disk",
-                "One JSON-lines file per repository; the last entries are shown again after a restart.",
+                "One JSON-lines file per repository, written by gitti and gitty alike; the last \
+                 entries are shown again after a restart. Off: nothing more is written, the \
+                 file written so far stays.",
                 switch(p, "sw-persist", s.persist_git_log, cx, |this, _, cx| {
                     this.update_settings(cx, |s| s.persist_git_log = !s.persist_git_log);
                     this.apply_log_persistence();
@@ -869,22 +875,12 @@ impl GittiApp {
     }
 
     /// Text edge smoothing: one chip per mode, what each does on this platform. macOS has
-    /// no subpixel text in gpui, so there it is only a note.
-    fn settings_text_antialiasing(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    /// no subpixel text in gpui (always grayscale): nothing to choose, so no row there.
+    fn settings_text_antialiasing(&self, p: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         use crate::theme::TextAntialiasing;
         let title = "Text edge smoothing";
         if cfg!(target_os = "macos") {
-            return setting_row(
-                p,
-                title,
-                "macOS draws text with grayscale smoothing; there is no subpixel (coloured) \
-                 mode to choose here.",
-                div()
-                    .probe("text-aa-macos")
-                    .text_color(p.text_muted)
-                    .child("Grayscale")
-                    .into_any_element(),
-            );
+            return None;
         }
         let description = if cfg!(windows) {
             "System follows Windows (ClearType when \"Smooth edges of screen fonts\" is set to \
@@ -900,6 +896,17 @@ impl GittiApp {
              ZED_FONTS_GRAYSCALE_ENHANCED_CONTRAST (1.0) and \
              ZED_FONTS_SUBPIXEL_ENHANCED_CONTRAST (0.5), read at start."
         };
+        let set: Vec<String> = [
+            "ZED_FONTS_GAMMA",
+            "ZED_FONTS_GRAYSCALE_ENHANCED_CONTRAST",
+            "ZED_FONTS_SUBPIXEL_ENHANCED_CONTRAST",
+        ]
+        .into_iter()
+        .filter_map(|k| std::env::var(k).ok().map(|v| format!("{k}={v}")))
+        .collect();
+        let env = (!set.is_empty()).then(|| {
+            format!("Set by the environment: {} (instead of the defaults).", set.join(", "))
+        });
         let current = self.settings.text_antialiasing;
         let mut chips = h_flex().flex_wrap().gap_1();
         for aa in TextAntialiasing::ALL {
@@ -932,7 +939,9 @@ impl GittiApp {
                     ),
             )
             .child(chips)
+            .when_some(env, |d, note| d.child(env_note(p, "setting:text-aa-env", note)))
             .into_any_element()
+            .into()
     }
 
     /// The keyboard layout the shortcuts follow — one chip per layout, what moves.
@@ -1150,6 +1159,55 @@ pub fn shortcut_lines(cx: &App) -> Vec<ShortcutLine> {
 }
 
 // ---------------------------------------------------------------------- controls
+
+/// A row's note in the warning colour: an environment variable overrides the setting above
+/// it (or a problem with it), in plain words.
+fn env_note(p: &Palette, probe: &'static str, text: String) -> AnyElement {
+    div()
+        .probe(probe)
+        .text_color(p.warning)
+        .whitespace_normal()
+        .child(format!("⚠ {text}"))
+        .into_any_element()
+}
+
+/// What the environment changes about spell checking (`spell::platform_backend`,
+/// `spell::wanted_languages`).
+fn spell_env_note() -> Option<String> {
+    if std::env::var("GITTI_SPELL").is_ok_and(|v| v == "off") {
+        return Some(
+            "Set by the environment: GITTI_SPELL=off turns spell checking off, whatever this \
+             switch says. Start gitti without it to check spelling."
+                .into(),
+        );
+    }
+    std::env::var("GITTI_SPELL_LANGS").ok().map(|langs| {
+        format!(
+            "Set by the environment: GITTI_SPELL_LANGS={langs} — these languages are \
+             checked instead of English + your preferred languages."
+        )
+    })
+}
+
+/// The window flags the environment forces (for testing on another platform's look):
+/// menus in the window, a self-drawn frame, in-window dialogs.
+fn window_env_note() -> Option<String> {
+    let set: Vec<String> = [
+        ("GITTI_MENU_BAR", "menus drawn in the window"),
+        ("GITTI_WINDOW_FRAME", "a title bar drawn by gitti"),
+        ("GITTI_WINDOW_PROMPTS", "questions as in-window dialogs"),
+    ]
+    .into_iter()
+    .filter(|(k, _)| std::env::var_os(k).is_some())
+    .map(|(k, what)| format!("{k} ({what})"))
+    .collect();
+    (!set.is_empty()).then(|| {
+        format!(
+            "Set by the environment: {}. Start gitti without it for this system's own look.",
+            set.join(", ")
+        )
+    })
+}
 
 fn setting_row(p: &Palette, title: &str, description: &str, control: AnyElement) -> AnyElement {
     h_flex()

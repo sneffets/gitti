@@ -565,6 +565,9 @@ pub struct App {
     pub keys_job: bool,
     /// The shared setting `terminal_command` ("Open in Terminal"; `app/terminal.rs`).
     pub terminal_command: String,
+    /// The shared setting `persist_git_log`: the command log mirrored to the same file per
+    /// repository as gitti's, so both show each other's commands (`apply_log_persistence`).
+    pub persist_log: bool,
     /// A terminal is being started (detection, macOS `open`).
     pub terminal_job: bool,
     pub rows: Vec<DiffRow>,
@@ -893,6 +896,7 @@ impl App {
             signers_offer: None,
             keys_job: false,
             terminal_command: settings.terminal_command.clone(),
+            persist_log: settings.persist_git_log,
             terminal_job: false,
             prefetching: Default::default(),
             last_shown_row: 0,
@@ -1030,6 +1034,7 @@ impl App {
             diff_context: self.opts.context,
             show_git_log: self.show_log,
             log_show_reads: self.log_reads,
+            persist_git_log: self.persist_log,
             editor_command: self.settings.editor_command.clone(),
             syntax_highlight: self.opts.syntax,
             merge_single_view: self.merge_single,
@@ -1118,6 +1123,31 @@ impl App {
         self.log_reads = s.log_show_reads;
         self.merge_single = s.merge_single_view;
         self.terminal_command = s.terminal_command.clone();
+        if self.persist_log != s.persist_git_log {
+            self.persist_log = s.persist_git_log;
+            self.apply_log_persistence();
+        }
+    }
+
+    /// Mirrors the command log to its file (shared with gitti) or stops, as the setting
+    /// "Save log to disk" says.
+    pub fn apply_log_persistence(&self) {
+        let path = self
+            .persist_log
+            .then(|| gitti_core::paths::log_file_for(self.repo.workdir()))
+            .flatten();
+        self.repo.command_log().set_file(path);
+    }
+
+    /// Palette "Save Git Log to Disk" (shared with gitti's Settings ▸ Git Command Log).
+    pub fn toggle_persist_log(&mut self) {
+        self.persist_log = !self.persist_log;
+        self.apply_log_persistence();
+        self.set_info(if self.persist_log {
+            "Git command log: saved to disk again (one file per repository, shared with gitti)"
+        } else {
+            "Git command log: no longer saved to disk; the file written so far stays"
+        });
     }
 
     fn handle_msg(&mut self, msg: Msg) {
@@ -4420,9 +4450,14 @@ impl App {
             PickItem::cmd("Toggle Git Command Log", KC::ToggleGitLog, |app: &mut App| {
                 app.toggle_log()
             }),
-            PickItem::new("Toggle Queries in Git Log", "", |app: &mut App| {
+            PickItem::new("Toggle Queries in Git Log", "also list read-only commands", |app: &mut App| {
                 app.log_reads = !app.log_reads
             }),
+            PickItem::new(
+                format!("Save Git Log to Disk: {}", on_off(self.persist_log)),
+                "one file per repository, shared with gitti",
+                |app: &mut App| app.toggle_persist_log(),
+            ),
             PickItem::cmd(
                 format!("Ignore Whitespace: {}", on_off(self.opts.ignore_whitespace)),
                 KC::ToggleWhitespace,

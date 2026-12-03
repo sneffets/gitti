@@ -77,6 +77,7 @@ pub fn main() {
         ("text_antialiasing", text_antialiasing),
         ("theme_choice", theme_choice),
         ("settings_list_choices", settings_list_choices),
+        ("settings_env_notes", settings_env_notes),
         ("theme_menu", theme_menu),
     ];
     common::run(tests, |name| {
@@ -2503,9 +2504,9 @@ fn text_antialiasing(ui: &mut Ui) {
     ui.step("settings:appearance");
     let probes = ui.frame();
     if cfg!(target_os = "macos") {
-        if find(&probes, "text-aa-macos").is_none() || find(&probes, "text-aa-grayscale").is_some()
-        {
-            ui.fail("macOS: expected the grayscale note, no mode chips".into());
+        // Always grayscale there: nothing to choose, no row.
+        if probes.iter().any(|q| q.name.starts_with("text-aa-")) {
+            ui.fail("macOS: a text edge smoothing row, though there is nothing to choose".into());
         }
         return;
     }
@@ -2566,6 +2567,30 @@ fn settings_list_choices(ui: &mut Ui) {
         if got != want {
             ui.fail(format!("{chip}: saved {got:?}, expected {want:?}"));
         }
+    }
+    ui.step("key:escape");
+}
+
+/// Settings ▸ Editor & Tools: an environment variable that overrides spell checking says
+/// so under its row (as GITTI_TERMINAL under the Terminal row); without it, no note.
+fn settings_env_notes(ui: &mut Ui) {
+    // (Laid out, maybe below the fold.)
+    let visible = |ui: &mut Ui| find(&ui.frame(), "setting:spell-env").is_some();
+    for (var, value) in [("GITTI_SPELL", "off"), ("GITTI_SPELL_LANGS", "en,de")] {
+        // SAFETY: the scenarios run one after the other on this thread; nothing else reads
+        // the environment meanwhile.
+        unsafe { std::env::set_var(var, value) };
+        ui.step("settings:editor");
+        let shown = visible(ui);
+        ui.step("key:escape");
+        unsafe { std::env::remove_var(var) };
+        if !shown {
+            ui.fail(format!("{var}={value}: no note under Spell checking"));
+        }
+    }
+    ui.step("settings:editor");
+    if visible(ui) {
+        ui.fail("a spell checking environment note without the variable".into());
     }
     ui.step("key:escape");
 }
