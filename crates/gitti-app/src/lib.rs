@@ -184,8 +184,20 @@ pub fn run() {
     };
     gitti_core::startup::mark("askpass ready");
 
-    gpui_kit::application()
-        .with_assets(assets::GittiAssets)
+    // Files / folders dropped onto the Dock icon or opened with "Open With" (macOS; the
+    // bundle declares it views folders and files): opened like a drop onto the window.
+    let (open_tx, open_rx) = async_channel::unbounded::<Vec<PathBuf>>();
+    let application = gpui_kit::application().with_assets(assets::GittiAssets);
+    application.on_open_urls(move |urls| {
+        let paths: Vec<PathBuf> = urls
+            .iter()
+            .filter_map(|u| gitti_core::open_target::path_from_file_url(u))
+            .collect();
+        if !paths.is_empty() {
+            open_tx.send_blocking(paths).ok();
+        }
+    });
+    application
         .run(move |cx| {
             gitti_core::startup::mark("GPU / window system ready");
             init(cx);
@@ -249,6 +261,18 @@ pub fn run() {
             .expect("failed to open window");
             if !scripted {
                 cx.activate(true);
+            }
+            {
+                let ws = view.clone();
+                cx.spawn(async move |cx| {
+                    while let Ok(paths) = open_rx.recv().await {
+                        cx.update_window(window, |_, window, cx| {
+                            ws.update(cx, |ws, cx| ws.open_dropped(&paths, window, cx))
+                        })
+                        .ok();
+                    }
+                })
+                .detach();
             }
             if gitti_core::startup::is_recording() {
                 gitti_core::startup::mark("window open");
@@ -1287,6 +1311,12 @@ pub mod testing {
         cx: &mut App,
     ) {
         ws.update(cx, |w, cx| w.script_restore(repos, active, window, cx));
+    }
+
+    /// The drop overlay's lines (`label — what dropping does`) while files dragged in from
+    /// outside hover the window.
+    pub fn file_drag(ws: &Entity<Workspace>, cx: &App) -> Option<Vec<String>> {
+        ws.read(cx).script_file_drag()
     }
 
     /// Per tab `name waiting|loading|loaded` (restored tabs read their repository in turn).

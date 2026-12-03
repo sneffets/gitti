@@ -11,6 +11,9 @@
 //! the same coordinates work on every platform), `wheel:X,Y,DY` (scroll DY px down at X,Y),
 //! `answer:TEXT` / `cancel` (current dialog; a question drawn in the window: the button labelled TEXT), `fetch`, `zoom:DELTA`, `palette:QUERY` (run best match), `cmd:GIT ARGS` (command line), `config` (repo settings), `settings:SECTION`,
 //! `key:KEYSTROKE` (e.g. `key:cmd-p`), `dump` (print diff rows), `open:PATH` (repository tab),
+//! `dragfiles:PATH[|PATH…]` (files dragged in from outside hover the window's centre: the
+//! drop overlay shows), `drop:PATH[|PATH…]` (dropped there; `drop` alone drops the hovering
+//! ones), `dragexit` (they leave the window undropped),
 //! `tab:N` (activate tab), `win:merge` / `win:main` (window for the following `shot`, mouse,
 //! `wheel`, `key` and `clipboard` steps; `merge` = the last opened merge editor),
 //! `mergeeditor:N` (open the merge editor for conflicted file N), `clipboard` (print the
@@ -229,6 +232,7 @@ pub(crate) fn main_window_step(
 ) {
     match cmd {
         "open" => ws.update(cx, |w, cx| w.open(arg.into(), window, cx)),
+        "dragfiles" | "drop" | "dragexit" => file_drag(cmd, arg, window, cx),
         "tab" => ws.update(cx, |w, cx| w.script_activate(arg.parse().unwrap_or(0), window, cx)),
         // A real scripted run keeps its own clipboard; the headless tests have the test
         // platform's.
@@ -243,6 +247,28 @@ pub(crate) fn main_window_step(
             Some(app) => step_in_window(cmd, arg, &app, window, cx),
             None => eprintln!("[script] no repository tab"),
         },
+    }
+}
+
+/// `dragfiles` / `drop` / `dragexit`: the OS's file drag events at the window's centre, as
+/// a drag from Finder / Explorer sends them.
+fn file_drag(cmd: &str, arg: &str, window: &mut Window, cx: &mut App) {
+    let size = window.viewport_size();
+    let position = point(size.width / 2., size.height / 2.);
+    let mut send = |e: FileDropEvent| {
+        window.dispatch_event(PlatformInput::FileDrop(e), cx);
+    };
+    if !arg.is_empty() {
+        let paths = ExternalPaths(arg.split('|').map(std::path::PathBuf::from).collect());
+        send(FileDropEvent::Entered { position, paths });
+        send(FileDropEvent::Pending { position });
+    }
+    if cmd == "drop" {
+        send(FileDropEvent::Submit { position });
+    }
+    if cmd != "dragfiles" {
+        send(FileDropEvent::Exited);
+        send(FileDropEvent::Ended);
     }
 }
 

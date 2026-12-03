@@ -547,6 +547,21 @@ pub fn check(probes: &[Probe]) -> Vec<String> {
         }
     }
 
+    // 9a. The drop overlay (files dragged in from outside, `workspace/file_drop.rs`): its
+    //     card whole in the window, each repository's lines within the card's width.
+    if let Some(card) = get("drop-card") {
+        if card.visible() != Some(card.bounds) {
+            out.push(format!("drop-card {:?} is not whole in the window", card.bounds));
+        }
+        for line in all("drop-target") {
+            if f32::from(line.bounds.left()) + TOL < f32::from(card.bounds.left())
+                || f32::from(line.bounds.right()) > f32::from(card.bounds.right()) + TOL
+            {
+                out.push(format!("{} reaches outside drop-card", line.name));
+            }
+        }
+    }
+
     // 9b. A question drawn in the window (`prompt.rs`, Linux): whole in the window, its
     //     title, text and buttons inside it, the buttons always shown whole.
     if let Some(m) = get("prompt") {
