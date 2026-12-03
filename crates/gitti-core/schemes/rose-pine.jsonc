@@ -1,0 +1,38 @@
+// Rosé Pine (main) and Rosé Pine Dawn, after the Rosé Pine palette.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "rose-pine",
+  "name": "Rosé Pine",
+  "summary": "Main / Dawn: muted pine, rose and gold",
+  "licence": "MIT",
+  "source": "https://github.com/rose-pine/rose-pine-theme",
+  "copyright": "Copyright (c) 2023 Rosé Pine",
+  "dark": {
+    "background": "#191724", "chrome": "#1F1D2E", "raised": "#38374A",
+    "text": "#E0DEF4", "muted": "#908CAA", "selection": "#403D52", "border": "#383648",
+    "accent": "#EBBCBA", "accent_text": "#0B0A12",
+    "added": "#9CCFD8", "removed": "#F17497", "warning": "#F6C177", "tag": "#F6C177",
+    "compare": "#C4A7E7",
+    "syntax": {
+      "comment": "#908CAA", "string": "#9CCFD8", "keyword": "#C4A7E7",
+      "function": "#31748F", "type": "#F6C177", "number": "#F6C177",
+      "property": "#ABBED6", "tag": "#F17497", "attribute": "#9CCFD8"
+    },
+    "ansi": ["#26233A", "#EB6F92", "#31748F", "#F6C177", "#9CCFD8", "#C4A7E7", "#EBBCBA", "#E0DEF4",
+             "#6E6A86", "#EB6F92", "#31748F", "#F6C177", "#9CCFD8", "#C4A7E7", "#EBBCBA", "#E0DEF4"]
+  },
+  "light": {
+    "background": "#FAF4ED", "chrome": "#F2E9E1", "raised": "#CBC2BA",
+    "text": "#575279", "muted": "#6A6683", "selection": "#DFDAD9", "border": "#C7BFB7",
+    "accent": "#AF5E5B", "accent_text": "#FFFFFF",
+    "added": "#32707B", "removed": "#9A4C63", "warning": "#975E00", "tag": "#C67D00",
+    "compare": "#907AA9",
+    "syntax": {
+      "comment": "#6A6683", "string": "#32707B", "keyword": "#907AA9",
+      "function": "#286983", "type": "#C67D00", "number": "#C67D00",
+      "property": "#49597C", "tag": "#9A4C63", "attribute": "#56949F"
+    },
+    "ansi": ["#575279", "#B4637A", "#286983", "#C67D00", "#56949F", "#907AA9", "#CA7672", "#575279",
+             "#8F8B9C", "#B4637A", "#286983", "#C67D00", "#56949F", "#907AA9", "#CA7672", "#575279"]
+  }
+}

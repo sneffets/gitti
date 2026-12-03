@@ -1,0 +1,38 @@
+// Night Owl and Light Owl, after the Night Owl palette.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "night-owl",
+  "name": "Night Owl",
+  "summary": "Night Owl / Light Owl: deep navy, teal accent in the light half",
+  "licence": "MIT",
+  "source": "https://github.com/sdras/night-owl-vscode-theme",
+  "copyright": "Copyright (c) 2018 Sarah Drasner",
+  "dark": {
+    "background": "#011627", "chrome": "#01111D", "raised": "#182F42",
+    "text": "#D6DEEB", "muted": "#89A4BB", "selection": "#1D3B53", "border": "#172E41",
+    "accent": "#7E57C2", "accent_text": "#FFFFFF",
+    "added": "#22DA6E", "removed": "#FF6560", "warning": "#ECC48D", "tag": "#ECC48D",
+    "compare": "#C792EA",
+    "syntax": {
+      "comment": "#89A4BB", "string": "#22DA6E", "keyword": "#C792EA",
+      "function": "#82AAFF", "type": "#ECC48D", "number": "#F78C6C",
+      "property": "#BDCEF1", "tag": "#FF6560", "attribute": "#7FDBCA"
+    },
+    "ansi": ["#011627", "#EF5350", "#22DA6E", "#C5E478", "#82AAFF", "#C792EA", "#21C7A8", "#FFFFFF",
+             "#575656", "#EF5350", "#22DA6E", "#FFEB95", "#82AAFF", "#C792EA", "#7FDBCA", "#FFFFFF"]
+  },
+  "light": {
+    "background": "#FBFBFB", "chrome": "#F0F0F0", "raised": "#C9C9C9",
+    "text": "#403F53", "muted": "#5B707B", "selection": "#D3E8F8", "border": "#C6C6C6",
+    "accent": "#2AA298", "accent_text": "#242330",
+    "added": "#007C5A", "removed": "#BE141F", "warning": "#806200", "tag": "#B48C00",
+    "compare": "#994CC3",
+    "syntax": {
+      "comment": "#5B707B", "string": "#007C5A", "keyword": "#994CC3",
+      "function": "#4876D6", "type": "#B48C00", "number": "#C96765",
+      "property": "#42507A", "tag": "#BE141F", "attribute": "#0C969B"
+    },
+    "ansi": ["#403F53", "#DE3D3B", "#08916A", "#B48C00", "#288ED7", "#D6438A", "#2AA298", "#93A1A1",
+             "#403F53", "#DE3D3B", "#08916A", "#B48C00", "#288ED7", "#D6438A", "#2AA298", "#93A1A1"]
+  }
+}

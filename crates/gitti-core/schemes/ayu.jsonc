@@ -1,0 +1,38 @@
+// Ayu Mirage (dark) and Ayu Light, after the ayu colours.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "ayu",
+  "name": "Ayu",
+  "summary": "Mirage / Light: yellow-orange accent on cool slate",
+  "licence": "MIT",
+  "source": "https://github.com/ayu-theme/ayu-colors",
+  "copyright": "Copyright (c) Konstantin Pschera",
+  "dark": {
+    "background": "#242936", "chrome": "#1F2430", "raised": "#3F4452",
+    "text": "#CCCAC2", "muted": "#8691A3", "selection": "#2B4768", "border": "#3D4351",
+    "accent": "#FFCC66", "accent_text": "#0F121A",
+    "added": "#87D96C", "removed": "#F28779", "warning": "#FFD173", "tag": "#FFD173",
+    "compare": "#DFBFFF",
+    "syntax": {
+      "comment": "#8691A3", "string": "#87D96C", "keyword": "#DFBFFF",
+      "function": "#73D0FF", "type": "#FFD173", "number": "#FFAD66",
+      "property": "#B1CCD4", "tag": "#F28779", "attribute": "#95E6CB"
+    },
+    "ansi": ["#171B24", "#ED8274", "#87D96C", "#FACC6E", "#6DCBFA", "#DABAFA", "#90E1C6", "#C7C7C7",
+             "#686868", "#F28779", "#D5FF80", "#FFD173", "#73D0FF", "#DFBFFF", "#95E6CB", "#FFFFFF"]
+  },
+  "light": {
+    "background": "#FCFCFC", "chrome": "#F3F4F5", "raised": "#CBCCCD",
+    "text": "#5C6166", "muted": "#6A7078", "selection": "#D7E4F6", "border": "#C8C9CA",
+    "accent": "#FFAA33", "accent_text": "#36393C",
+    "added": "#577600", "removed": "#BA4045", "warning": "#986400", "tag": "#C68409",
+    "compare": "#A37ACC",
+    "syntax": {
+      "comment": "#6A7078", "string": "#577600", "keyword": "#A37ACC",
+      "function": "#3298E0", "type": "#C68409", "number": "#E0751E",
+      "property": "#4F728B", "tag": "#BA4045", "attribute": "#2AA480"
+    },
+    "ansi": ["#000000", "#E86A6B", "#52A422", "#C5850C", "#3199E1", "#9E75C7", "#2AA480", "#BABABA",
+             "#686868", "#E86A6B", "#779F00", "#C68409", "#3298E0", "#A37ACC", "#2AA480", "#D1D1D1"]
+  }
+}

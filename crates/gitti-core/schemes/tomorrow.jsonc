@@ -1,0 +1,38 @@
+// Tomorrow Night (dark) and Tomorrow (light), after the Tomorrow palette.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "tomorrow",
+  "name": "Tomorrow",
+  "summary": "Night / day: the muted classic",
+  "licence": "MIT",
+  "source": "https://github.com/chriskempson/tomorrow-theme",
+  "copyright": "Copyright (C) 2011 Chris Kempson",
+  "dark": {
+    "background": "#1D1F21", "chrome": "#282A2E", "raised": "#434549",
+    "text": "#C5C8C6", "muted": "#969896", "selection": "#373B41", "border": "#414448",
+    "accent": "#81A2BE", "accent_text": "#0E0F10",
+    "added": "#B5BD68", "removed": "#E9807F", "warning": "#F0C674", "tag": "#F0C674",
+    "compare": "#B294BB",
+    "syntax": {
+      "comment": "#969896", "string": "#B5BD68", "keyword": "#B294BB",
+      "function": "#81A2BE", "type": "#F0C674", "number": "#DE935F",
+      "property": "#B1BDC4", "tag": "#E9807F", "attribute": "#8ABEB7"
+    },
+    "ansi": ["#1D1F21", "#CC6666", "#B5BD68", "#F0C674", "#81A2BE", "#B294BB", "#8ABEB7", "#C5C8C6",
+             "#969896", "#CC6666", "#B5BD68", "#F0C674", "#81A2BE", "#B294BB", "#8ABEB7", "#FFFFFF"]
+  },
+  "light": {
+    "background": "#FFFFFF", "chrome": "#EFEFEF", "raised": "#C8C8C8",
+    "text": "#4D4D4C", "muted": "#6B6D69", "selection": "#D6D6D6", "border": "#C5C5C5",
+    "accent": "#4271AE", "accent_text": "#FFFFFF",
+    "added": "#576C00", "removed": "#C32225", "warning": "#8A6B00", "tag": "#B78E00",
+    "compare": "#8959A8",
+    "syntax": {
+      "comment": "#6B6D69", "string": "#576C00", "keyword": "#8959A8",
+      "function": "#4271AE", "type": "#B78E00", "number": "#E27800",
+      "property": "#4A5869", "tag": "#C32225", "attribute": "#3E999F"
+    },
+    "ansi": ["#1D1F21", "#C82829", "#718C00", "#B78E00", "#4271AE", "#8959A8", "#3E999F", "#D6D6D6",
+             "#8E908C", "#C82829", "#718C00", "#B78E00", "#4271AE", "#8959A8", "#3E999F", "#EFEFEF"]
+  }
+}

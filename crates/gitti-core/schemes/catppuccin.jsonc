@@ -1,0 +1,38 @@
+// Catppuccin Mocha (dark) and Latte (light), after the Catppuccin palette.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "catppuccin",
+  "name": "Catppuccin",
+  "summary": "Mocha / Latte: soft pastels, mauve accent",
+  "licence": "MIT",
+  "source": "https://github.com/catppuccin/palette",
+  "copyright": "Copyright (c) 2021 Catppuccin",
+  "dark": {
+    "background": "#1E1E2E", "chrome": "#181825", "raised": "#37384A",
+    "text": "#CDD6F4", "muted": "#A6ADC8", "selection": "#45475A", "border": "#363748",
+    "accent": "#CBA6F7", "accent_text": "#0A0A13",
+    "added": "#A6E3A1", "removed": "#F38BA8", "warning": "#F9E2AF", "tag": "#F9E2AF",
+    "compare": "#F5C2E7",
+    "syntax": {
+      "comment": "#A6ADC8", "string": "#A6E3A1", "keyword": "#F5C2E7",
+      "function": "#89B4FA", "type": "#F9E2AF", "number": "#FAB387",
+      "property": "#B9CCF6", "tag": "#F38BA8", "attribute": "#94E2D5"
+    },
+    "ansi": ["#45475A", "#F38BA8", "#A6E3A1", "#F9E2AF", "#89B4FA", "#F5C2E7", "#94E2D5", "#A6ADC8",
+             "#585B70", "#F37799", "#89D88B", "#EBD391", "#74A8FC", "#F2AEDE", "#6BD7CA", "#BAC2DE"]
+  },
+  "light": {
+    "background": "#EFF1F5", "chrome": "#E6E9EF", "raised": "#BFC2C8",
+    "text": "#4C4F69", "muted": "#64677D", "selection": "#CCD0DA", "border": "#BCBFC5",
+    "accent": "#8839EF", "accent_text": "#FFFFFF",
+    "added": "#197000", "removed": "#BE0030", "warning": "#905800", "tag": "#C47900",
+    "compare": "#D260B4",
+    "syntax": {
+      "comment": "#64677D", "string": "#197000", "keyword": "#D260B4",
+      "function": "#1E66F5", "type": "#C47900", "number": "#ED5B00",
+      "property": "#3E5693", "tag": "#BE0030", "attribute": "#179299"
+    },
+    "ansi": ["#5C5F77", "#D20F39", "#3E9E29", "#C47900", "#1E66F5", "#D260B4", "#179299", "#ACB0BE",
+             "#6C6F85", "#DE293E", "#379E2A", "#C07C00", "#456EFF", "#D45FB1", "#2398A1", "#BCC0CC"]
+  }
+}

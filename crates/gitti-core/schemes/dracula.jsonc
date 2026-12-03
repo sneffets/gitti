@@ -1,0 +1,38 @@
+// Dracula and its light sibling Alucard, after the Dracula specification.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "dracula",
+  "name": "Dracula",
+  "summary": "Dracula / Alucard: purple accent on a dark violet-grey",
+  "licence": "MIT",
+  "source": "https://github.com/dracula/dracula-theme",
+  "copyright": "Copyright (c) 2023 Dracula Theme",
+  "dark": {
+    "background": "#282A36", "chrome": "#21222C", "raised": "#434552",
+    "text": "#F8F8F2", "muted": "#8EA0D5", "selection": "#44475A", "border": "#414451",
+    "accent": "#BD93F9", "accent_text": "#101117",
+    "added": "#50FA7B", "removed": "#FF918A", "warning": "#F1FA8C", "tag": "#F1FA8C",
+    "compare": "#BD93F9",
+    "syntax": {
+      "comment": "#8EA0D5", "string": "#50FA7B", "keyword": "#BD93F9",
+      "function": "#8BE9FD", "type": "#F1FA8C", "number": "#FFB86C",
+      "property": "#D7F4F5", "tag": "#FF918A", "attribute": "#50FA7B"
+    },
+    "ansi": ["#21222C", "#FF5555", "#50FA7B", "#F1FA8C", "#BD93F9", "#FF79C6", "#8BE9FD", "#F8F8F2",
+             "#6272A4", "#FF6E6E", "#69FF94", "#FFFFA5", "#D6ACFF", "#FF92DF", "#A4FFFF", "#FFFFFF"]
+  },
+  "light": {
+    "background": "#FFFBEB", "chrome": "#ECE9DF", "raised": "#C5C2B8",
+    "text": "#1F1F1F", "muted": "#6C664B", "selection": "#CFCFDE", "border": "#C2BFB5",
+    "accent": "#644AC9", "accent_text": "#FFFFFF",
+    "added": "#14710A", "removed": "#B31F11", "warning": "#6E5A00", "tag": "#846E15",
+    "compare": "#644AC9",
+    "syntax": {
+      "comment": "#6C664B", "string": "#14710A", "keyword": "#644AC9",
+      "function": "#036A96", "type": "#846E15", "number": "#A34D14",
+      "property": "#173643", "tag": "#B31F11", "attribute": "#14710A"
+    },
+    "ansi": ["#1F1F1F", "#CB3A2A", "#14710A", "#846E15", "#644AC9", "#A3144D", "#036A96", "#1F1F1F",
+             "#6C664B", "#D74C3D", "#198D0C", "#9E841A", "#7862D0", "#BF185A", "#047FB4", "#2C2B31"]
+  }
+}

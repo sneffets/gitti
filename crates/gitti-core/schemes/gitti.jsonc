@@ -1,0 +1,35 @@
+// gitti, the default scheme. The app uses its Rust constants (gitti_core::scheme::gitti);
+// this file lists their base colours to copy from, and a test keeps it equal to them.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "gitti",
+  "name": "gitti",
+  "summary": "gitti's own bluish greys",
+  "licence": "MIT OR Apache-2.0",
+  "dark": {
+    "background": "#2F3741", "chrome": "#1E252C", "raised": "#4D5F70",
+    "text": "#D4D9E1", "muted": "#9AA3AE", "selection": "#414C5A", "border": "#1B222A",
+    "accent": "#7AAEE8", "accent_text": "#10141A",
+    "added": "#86C79A", "removed": "#E5737F", "warning": "#E5C07B", "tag": "#E5C07B",
+    "compare": "#B18BE8",
+    "syntax": {
+      "comment": "#9D9D9D", "string": "#A3E09F", "keyword": "#87B1F6",
+      "function": "#B3C5F3", "type": "#CBA6F7", "number": "#CC9E00",
+      "property": "#BCC4E0", "tag": "#419CFF", "attribute": "#7FAEF9"
+    },
+    "lanes": ["#7AAEE8", "#E57FB1", "#86C79A", "#E5A45F", "#B18BE8", "#5FC4CF", "#E5D06F", "#E5737F"]
+  },
+  "light": {
+    "background": "#F3F6F9", "chrome": "#DCE3EA", "raised": "#D2DCE6",
+    "text": "#29323C", "muted": "#56616D", "selection": "#CFDAE6", "border": "#C2CCD6",
+    "accent": "#2D6CBC", "accent_text": "#FFFFFF",
+    "added": "#2A8047", "removed": "#BF3644", "warning": "#9C6400", "tag": "#946200",
+    "compare": "#7449C0",
+    "syntax": {
+      "comment": "#6A737D", "string": "#1F7A33", "keyword": "#1D5BB8",
+      "function": "#3A4FA8", "type": "#8338BD", "number": "#925C00",
+      "property": "#3B5578", "tag": "#1560C4", "attribute": "#2C66AB"
+    },
+    "lanes": ["#2D6CBC", "#BF3F7C", "#2A8047", "#B8620F", "#7449C0", "#10808F", "#8A7600", "#BF3644"]
+  }
+}

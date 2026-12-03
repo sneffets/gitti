@@ -95,6 +95,7 @@ pub mod reset;
 pub mod reword;
 pub mod rows;
 pub mod safe_directory;
+pub mod scheme;
 pub mod search_paths;
 pub mod shallow;
 pub mod sidebar_menus;
