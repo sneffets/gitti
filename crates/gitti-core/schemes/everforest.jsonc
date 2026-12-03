@@ -1,0 +1,38 @@
+// Everforest dark and light, medium contrast, after the Everforest palette.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "everforest",
+  "name": "Everforest",
+  "summary": "Dark / light (medium): soft greens on warm grey",
+  "licence": "MIT",
+  "source": "https://github.com/sainnhe/everforest",
+  "copyright": "Copyright (c) 2019 sainnhe",
+  "dark": {
+    "background": "#2D353B", "chrome": "#343F44", "raised": "#505B60",
+    "text": "#D3C6AA", "muted": "#9FABA2", "selection": "#425047", "border": "#4E5A5F",
+    "accent": "#A7C080", "accent_text": "#181D21",
+    "added": "#A7C080", "removed": "#FF9E9F", "warning": "#DBBC7F", "tag": "#DBBC7F",
+    "compare": "#D699B6",
+    "syntax": {
+      "comment": "#9FABA2", "string": "#A7C080", "keyword": "#D699B6",
+      "function": "#7FBBB3", "type": "#DBBC7F", "number": "#E69875",
+      "property": "#BAC3AD", "tag": "#FF9E9F", "attribute": "#83C092"
+    },
+    "ansi": ["#475258", "#E67E80", "#A7C080", "#DBBC7F", "#7FBBB3", "#D699B6", "#83C092", "#D3C6AA",
+             "#475258", "#E67E80", "#A7C080", "#DBBC7F", "#7FBBB3", "#D699B6", "#83C092", "#D3C6AA"]
+  },
+  "light": {
+    "background": "#FDF6E3", "chrome": "#F4F0D9", "raised": "#CCC9B3",
+    "text": "#546169", "muted": "#627061", "selection": "#EAEDC8", "border": "#C9C6AF",
+    "accent": "#6D7D00", "accent_text": "#FFFFFF",
+    "added": "#697800", "removed": "#C51E28", "warning": "#8A6100", "tag": "#BA8400",
+    "compare": "#D963B4",
+    "syntax": {
+      "comment": "#627061", "string": "#697800", "keyword": "#D963B4",
+      "function": "#3A94C5", "type": "#BA8400", "number": "#E36C02",
+      "property": "#4C7085", "tag": "#C51E28", "attribute": "#2CA076"
+    },
+    "ansi": ["#5C6A72", "#F85552", "#849700", "#BA8400", "#3A94C5", "#D963B4", "#2CA076", "#E6E2CC",
+             "#5C6A72", "#F85552", "#849700", "#BA8400", "#3A94C5", "#D963B4", "#2CA076", "#E6E2CC"]
+  }
+}

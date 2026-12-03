@@ -1,0 +1,38 @@
+// Gruvbox dark and light, medium contrast, after the Gruvbox palette.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "gruvbox",
+  "name": "Gruvbox",
+  "summary": "Dark / light (medium): warm retro tones, orange accent",
+  "licence": "MIT",
+  "source": "https://github.com/morhetz/gruvbox",
+  "copyright": "Copyright (c) Pavel Pertsev (morhetz)",
+  "dark": {
+    "background": "#282828", "chrome": "#3C3836", "raised": "#585452",
+    "text": "#EBDBB2", "muted": "#AFA08B", "selection": "#504945", "border": "#575350",
+    "accent": "#FE8019", "accent_text": "#151515",
+    "added": "#B8BB26", "removed": "#FF826E", "warning": "#FABD2F", "tag": "#FABD2F",
+    "compare": "#D3869B",
+    "syntax": {
+      "comment": "#AFA08B", "string": "#B8BB26", "keyword": "#D3869B",
+      "function": "#83A598", "type": "#FABD2F", "number": "#FE8019",
+      "property": "#CCCBAA", "tag": "#FF826E", "attribute": "#8EC07C"
+    },
+    "ansi": ["#282828", "#D73128", "#98971A", "#D79921", "#458588", "#B16286", "#689D6A", "#A89984",
+             "#928374", "#FB4934", "#B8BB26", "#FABD2F", "#83A598", "#D3869B", "#8EC07C", "#EBDBB2"]
+  },
+  "light": {
+    "background": "#FBF1C7", "chrome": "#EBDBB2", "raised": "#C4B58C",
+    "text": "#3C3836", "muted": "#6B5E54", "selection": "#D5C4A1", "border": "#C1B189",
+    "accent": "#AF3A03", "accent_text": "#FFFFFF",
+    "added": "#605C00", "removed": "#9D0006", "warning": "#8B5700", "tag": "#B57614",
+    "compare": "#8F3F71",
+    "syntax": {
+      "comment": "#6B5E54", "string": "#605C00", "keyword": "#8F3F71",
+      "function": "#076678", "type": "#B57614", "number": "#AF3A03",
+      "property": "#2C464A", "tag": "#9D0006", "attribute": "#427B58"
+    },
+    "ansi": ["#3C3836", "#CC241D", "#908E05", "#B77F00", "#458588", "#B16286", "#619664", "#7C6F64",
+             "#928374", "#9D0006", "#79740E", "#B57614", "#076678", "#8F3F71", "#427B58", "#3C3836"]
+  }
+}

@@ -11,6 +11,10 @@
 //! and `license-file`), each distinct text once. A crate that ships no licence file gets
 //! the standard text of its licence with its authors as the copyright holders.
 //!
+//! A second section lists the bundled colour schemes whose colours come from other
+//! projects (`crates/gitti-core/schemes/*.jsonc` with a `source`), each with the licence
+//! and copyright notice its file records; gitti's own schemes are not listed.
+//!
 //! Only cargo is needed (offline, from the local registry cache) — no extra tool. Every
 //! crate's licence must allow a GPL-3.0-compatible choice, otherwise this fails.
 //! The file carries a fingerprint of `Cargo.lock`; a test fails when the lock changed
@@ -228,15 +232,124 @@ fn generate(root: &Path) -> Result<String> {
             },
         );
     }
-    Ok(render(&comps, &lock_fingerprint(&lock)))
+    let schemes = scheme_components(root)?;
+    Ok(render(&comps, &schemes, &lock_fingerprint(&lock)))
 }
 
-fn render(comps: &BTreeMap<(String, String), Component>, fingerprint: &str) -> String {
+/// The bundled colour schemes, relative to the workspace root.
+const SCHEMES: &str = "crates/gitti-core/schemes";
+
+/// The bundled colour schemes with third-party colours, in file name order: one component
+/// each, its licence text the standard one with the copyright notice its file records.
+fn scheme_components(root: &Path) -> Result<Vec<Component>> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(SCHEMES))?
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonc"))
+        .collect();
+    files.sort();
+    let all: BTreeSet<&'static str> = PLATFORMS.iter().map(|(os, _)| *os).collect();
+    let used: BTreeMap<String, BTreeSet<&'static str>> =
+        BINARIES.iter().map(|(_, bin)| (bin.to_string(), all.clone())).collect();
+    let mit = std::fs::read_to_string(root.join("LICENSE-MIT"))?;
+    let mut out = Vec::new();
+    for f in files {
+        let text = std::fs::read_to_string(&f)?;
+        let v: serde_json::Value = serde_json::from_str(&strip_comments(&text))
+            .map_err(|e| Failure::new(format!("{}: {e}", f.display())))?;
+        let field = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+        let Some(source) = field("source") else {
+            continue;
+        };
+        let (Some(name), Some(licence)) = (field("name"), field("licence")) else {
+            return Err(Failure::new(format!("{}: no name or licence", f.display())));
+        };
+        let copyright = field("copyright");
+        let (texts, note) = match (licence.as_str(), &copyright) {
+            ("MIT", Some(c)) => {
+                let t: Vec<String> = mit
+                    .lines()
+                    .map(|l| if l.starts_with("Copyright") { c.clone() } else { l.to_string() })
+                    .collect();
+                (vec![normalize_text(&t.join("\n"))], format!("colour values from {source}"))
+            }
+            ("Apache-2.0", _) => (
+                vec![standard_text(root, "Apache-2.0")?],
+                match &copyright {
+                    Some(c) => format!("colour values from {source}; {c}"),
+                    None => format!(
+                        "colour values from {source}; its licence names no copyright holder"
+                    ),
+                },
+            ),
+            _ => {
+                return Err(Failure::new(format!(
+                    "{}: licence {licence} needs a copyright notice / a standard text \
+                     (crates/xtask/src/licenses.rs)",
+                    f.display()
+                )));
+            }
+        };
+        out.push(Component {
+            name: format!("{name} colour scheme"),
+            version: "-".into(),
+            licence,
+            used: used.clone(),
+            texts,
+            note,
+        });
+    }
+    Ok(out)
+}
+
+/// `text` without `//` comments (outside strings) and trailing commas: the scheme files'
+/// JSON with comments (as `gitti_core::scheme` reads them).
+fn strip_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut in_string = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            match c {
+                '\\' => out.extend(chars.next()),
+                '"' => in_string = false,
+                _ => {}
+            }
+        } else if c == '"' {
+            in_string = true;
+            out.push(c);
+        } else if c == '/' && chars.peek() == Some(&'/') {
+            while chars.peek().is_some_and(|&n| n != '\n') {
+                chars.next();
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    let chars: Vec<char> = out.chars().collect();
+    let mut cleaned = String::with_capacity(out.len());
+    for (i, &c) in chars.iter().enumerate() {
+        let closes = chars[i + 1..].iter().find(|c| !c.is_whitespace());
+        if c == ',' && matches!(closes, Some('}' | ']')) {
+            continue;
+        }
+        cleaned.push(c);
+    }
+    cleaned
+}
+
+fn render(
+    comps: &BTreeMap<(String, String), Component>,
+    schemes: &[Component],
+    fingerprint: &str,
+) -> String {
     // Each distinct text once, numbered in the order of first use.
     let mut ids: BTreeMap<&str, usize> = BTreeMap::new();
     let mut texts: Vec<&str> = Vec::new();
     let mut rows = Vec::new();
-    for c in comps.values() {
+    let mut scheme_rows = Vec::new();
+    for (i, c) in comps.values().chain(schemes).enumerate() {
+        let rows = if i < comps.len() { &mut rows } else { &mut scheme_rows };
         let mut nums = Vec::new();
         for t in &c.texts {
             let n = *ids.entry(t.as_str()).or_insert_with(|| {
@@ -285,7 +398,9 @@ fn render(comps: &BTreeMap<(String, String), Component>, fingerprint: &str) -> S
          the licence named\nwith it; their licence texts follow the list. \"used in\" names \
          the binaries (and, when not all,\nthe platforms) that contain a component. The apps \
          show their own part of this list in\nHelp > Third-Party Licences (gitti) and \
-         `gitty --licenses`.\n\n",
+         `gitty --licenses`.\n\n\
+         The colour schemes they offer whose colours come from other projects are listed \
+         after the\ncomponents, with the licence of those colours.\n\n",
     );
     out.push_str("==== components ====\n");
     let _ = writeln!(
@@ -294,6 +409,11 @@ fn render(comps: &BTreeMap<(String, String), Component>, fingerprint: &str) -> S
         "# name", "version"
     );
     for r in rows {
+        out.push_str(&r);
+        out.push('\n');
+    }
+    out.push_str("\n==== colour schemes ====\n");
+    for r in scheme_rows {
         out.push_str(&r);
         out.push('\n');
     }

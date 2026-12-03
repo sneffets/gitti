@@ -949,8 +949,8 @@ impl GittiApp {
         self.sync_keyboard_layout(cx);
         let rows_changed = fresh.wrap_lines != self.settings.wrap_lines;
         crate::theme::apply_text_antialiasing(fresh.text_antialiasing, cx);
-        if fresh.theme != self.settings.theme {
-            crate::theme::apply_theme(fresh.theme, None, cx);
+        if fresh.theme != self.settings.theme || fresh.color_scheme != self.settings.color_scheme {
+            crate::theme::apply_theme(fresh.theme, &fresh.color_scheme, None, cx);
         }
         self.settings = fresh;
         self.apply_log_persistence();
@@ -2905,8 +2905,8 @@ impl GittiApp {
         f(&mut self.settings);
         crate::store::save_changed_settings(&before, &self.settings);
         crate::theme::apply_text_antialiasing(self.settings.text_antialiasing, cx);
-        if before.theme != self.settings.theme {
-            crate::theme::apply_theme(self.settings.theme, None, cx);
+        if before.theme != self.settings.theme || before.color_scheme != self.settings.color_scheme {
+            crate::theme::apply_theme(self.settings.theme, &self.settings.color_scheme, None, cx);
         }
         cx.notify();
     }

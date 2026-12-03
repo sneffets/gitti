@@ -1,0 +1,39 @@
+// Solarized Dark and Light, after the Solarized palette (base tones and the eight accents);
+// body text is one step brighter than the original's base0 / base00 to reach 4.5 : 1.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "solarized",
+  "name": "Solarized",
+  "summary": "Dark / Light: precision colours on teal-black or cream",
+  "licence": "MIT",
+  "source": "https://github.com/altercation/solarized",
+  "copyright": "Copyright (c) 2011 Ethan Schoonover",
+  "dark": {
+    "background": "#002B36", "chrome": "#073642", "raised": "#28525E",
+    "text": "#A1B2B4", "muted": "#859DA4", "selection": "#1E4565", "border": "#26515D",
+    "accent": "#268BD2", "accent_text": "#00161E",
+    "added": "#99AE2C", "removed": "#FF7C70", "warning": "#CFA232", "tag": "#B58900",
+    "compare": "#6C71C4",
+    "syntax": {
+      "comment": "#859DA4", "string": "#99AE2C", "keyword": "#6C71C4",
+      "function": "#268BD2", "type": "#B58900", "number": "#CB4B16",
+      "property": "#7CA6BD", "tag": "#FF7C70", "attribute": "#2AA198"
+    },
+    "ansi": ["#073642", "#DC322F", "#859900", "#B58900", "#268BD2", "#D33682", "#2AA198", "#EEE8D5",
+             "#002B36", "#CB4B16", "#5E747B", "#657B83", "#839496", "#6C71C4", "#93A1A1", "#FDF6E3"]
+  },
+  "light": {
+    "background": "#FDF6E3", "chrome": "#EEE8D5", "raised": "#C7C1AF",
+    "text": "#4A5E66", "muted": "#5D6A6A", "selection": "#C2DEF7", "border": "#C4BEAB",
+    "accent": "#077BC1", "accent_text": "#FFFFFF",
+    "added": "#5F6E00", "removed": "#C40E18", "warning": "#806000", "tag": "#B38700",
+    "compare": "#6C71C4",
+    "syntax": {
+      "comment": "#5D6A6A", "string": "#5F6E00", "keyword": "#6C71C4",
+      "function": "#268BD2", "type": "#B38700", "number": "#CB4B16",
+      "property": "#3F6C86", "tag": "#C40E18", "attribute": "#259E95"
+    },
+    "ansi": ["#073642", "#DC322F", "#839700", "#B38700", "#268BD2", "#D33682", "#259E95", "#EEE8D5",
+             "#002B36", "#CB4B16", "#586E75", "#657B83", "#809193", "#6C71C4", "#839191", "#FDF6E3"]
+  }
+}

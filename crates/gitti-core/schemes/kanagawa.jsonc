@@ -1,0 +1,38 @@
+// Kanagawa Wave (dark) and Lotus (light), after the kanagawa.nvim palette.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "kanagawa",
+  "name": "Kanagawa",
+  "summary": "Wave / Lotus: ink blues and woodblock colours",
+  "licence": "MIT",
+  "source": "https://github.com/rebelot/kanagawa.nvim",
+  "copyright": "Copyright (c) 2021 Tommaso Laurenzi",
+  "dark": {
+    "background": "#1F1F28", "chrome": "#16161D", "raised": "#393943",
+    "text": "#DCD7BA", "muted": "#898880", "selection": "#2D4F67", "border": "#383842",
+    "accent": "#7E9CD8", "accent_text": "#09090E",
+    "added": "#9ABD6E", "removed": "#E46876", "warning": "#E6C384", "tag": "#E6C384",
+    "compare": "#957FB8",
+    "syntax": {
+      "comment": "#898880", "string": "#9ABD6E", "keyword": "#957FB8",
+      "function": "#7FB4CA", "type": "#E6C384", "number": "#FFA066",
+      "property": "#C0CCBF", "tag": "#E46876", "attribute": "#7AA89F"
+    },
+    "ansi": ["#16161D", "#C34043", "#76946A", "#C0A36E", "#7E9CD8", "#957FB8", "#6A9589", "#C8C093",
+             "#727169", "#E82424", "#98BB6C", "#E6C384", "#7FB4CA", "#938AA9", "#7AA89F", "#DCD7BA"]
+  },
+  "light": {
+    "background": "#F2ECBC", "chrome": "#E5DDB0", "raised": "#BEB68A",
+    "text": "#525262", "muted": "#636054", "selection": "#C9CBD1", "border": "#BBB388",
+    "accent": "#4D699B", "accent_text": "#FFFFFF",
+    "added": "#4C652B", "removed": "#AD243D", "warning": "#625C2A", "tag": "#77713F",
+    "compare": "#624C83",
+    "syntax": {
+      "comment": "#636054", "string": "#4C652B", "keyword": "#624C83",
+      "function": "#4E8CA2", "type": "#77713F", "number": "#CC6D00",
+      "property": "#516375", "tag": "#AD243D", "attribute": "#597B75"
+    },
+    "ansi": ["#1F1F28", "#C84053", "#6F894E", "#77713F", "#4D699B", "#B35B79", "#597B75", "#545464",
+             "#87867D", "#D7474B", "#6C8F5D", "#836F4A", "#5D8AB5", "#624C83", "#5E857A", "#43436C"]
+  }
+}

@@ -81,11 +81,17 @@ fn state(ui: &mut Ui) -> testing::UiState {
 /// action or under the menu's label), unless the table says when it doesn't.
 fn palette_has_menu_commands(ui: &mut Ui) {
     let menu = menus::menu_items();
-    let menu_actions: Vec<String> = menu
+    // Submenu entries (View ▸ Colour Scheme ▸ …) count as the menu bar's too.
+    let all: Vec<(String, String, String)> = menu
+        .iter()
+        .cloned()
+        .chain(menus::submenu_items().into_iter().map(|(m, l, a, _)| (m, l, a)))
+        .collect();
+    let menu_actions: Vec<String> = all
         .iter()
         .map(|(_, _, a)| a.trim_start_matches("gitti::").to_string())
         .collect();
-    for (m, label, action) in &menu {
+    for (m, label, action) in &all {
         let name = action.trim_start_matches("gitti::");
         if !MENU_COMMANDS.iter().any(|c| c.action == name) {
             ui.fail(format!(

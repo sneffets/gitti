@@ -316,6 +316,28 @@ mod tests {
 
     /// The embedded list parses: every component has its texts, both apps have components
     /// on every platform, and the icons are in gitti.
+    /// Every bundled colour scheme with third-party colours is in the list (both apps,
+    /// its licence, its copyright notice in its text); gitti's own schemes are not
+    /// (`cargo xtask licenses` regenerates the list after a scheme file changed).
+    #[gitti_test::test]
+    fn colour_schemes_are_listed() {
+        let l = list();
+        for s in crate::scheme::all() {
+            let name = format!("{} colour scheme", s.name);
+            let c = l.components.iter().find(|c| c.name == name);
+            if !s.third_party() {
+                assert!(c.is_none(), "{name} is gitti's own");
+                continue;
+            }
+            let c = c.unwrap_or_else(|| panic!("{name} is not in {LIST_PATH}: run `cargo xtask licenses`"));
+            assert_eq!(c.licence, s.licence, "{name}");
+            assert!(c.in_app("gitti", "linux") && c.in_app("gitty", "windows"), "{name}");
+            if let Some(copyright) = &s.copyright {
+                assert!(l.texts[c.texts[0]].contains(copyright.as_str()), "{name}: {copyright}");
+            }
+        }
+    }
+
     #[gitti_test::test]
     fn embedded_list_is_complete() {
         let l = list();

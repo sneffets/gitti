@@ -1,21 +1,22 @@
-//! gitti's palettes (dark and light bluish grey) as 24-bit terminal colours.
-//! Keep the values in sync with `gitti-app/src/theme.rs` (and the syntax colours with
-//! `gitti-app/src/highlight.rs`).
+//! The palette: the colour scheme's half (`gitti_core::scheme`, shared with gitti) as
+//! 24-bit terminal colours.
 //!
 //! Terminals without 24-bit colour ([`ColorDepth`]) get every frame mapped after drawing
 //! ([`reduce`]): to the nearest xterm-256 colour, or with 16 colours to a fixed colour per
-//! palette role (selection blue, added green, removed red, …) and by hue / lightness for
+//! palette role (selection blue, added green, removed red, …; [`Palette::ansi16`], the same
+//! for every scheme: a 16-colour terminal shows its own colours) and by hue / lightness for
 //! the rest (blends, syntax). `NO_COLOR` is honoured by crossterm (no colour at all).
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::Arc;
 
+use gitti_core::scheme::{self, Colours, Syntax};
 use gitti_core::syntax::Category;
 pub use gitti_core::theme_choice::Appearance;
 use ratatui::buffer::Buffer;
 use ratatui::style::Color;
 
-const fn hex(v: u32) -> Color {
+pub const fn hex(v: u32) -> Color {
     Color::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
@@ -55,20 +56,79 @@ pub struct Palette {
     pub compare: Color,
     pub bg_compare: Color,
     pub lanes: [Color; 8],
+    /// The scheme's syntax colours.
+    pub syntax_colours: Syntax,
     /// What the terminal shows; frames are mapped down to it ([`reduce`]).
     pub depth: ColorDepth,
-    /// Which one this is (syntax colours, intra-line marks follow it).
+    /// Which half this is (intra-line marks follow it).
     pub appearance: Appearance,
+    /// The colour scheme's id (`gitti_core::scheme`).
+    pub scheme: &'static str,
+    /// This palette's colours → their 16-colour role ([`Self::ansi16`] by field order).
+    roles16: Arc<HashMap<Color, Color>>,
+    /// Row backgrounds whose nearest xterm-256 colour another row background already has
+    /// → the nearest free one ([`rows_256`]).
+    rows256: Arc<HashMap<Color, u8>>,
 }
 
 impl Palette {
-    /// The palette for `a`, at the terminal's colour depth.
-    pub fn for_appearance(a: Appearance, depth: ColorDepth) -> Self {
-        let p = match a {
-            Appearance::Dark => Self::dark(),
-            Appearance::Light => Self::light(),
+    /// Scheme `id`'s half for `a` (the default scheme for an unknown id), at `depth`.
+    pub fn new(id: &str, a: Appearance, depth: ColorDepth) -> Self {
+        let s = scheme::or_default(id);
+        Self { depth, ..Self::from_colours(s.colours(a), &s.id) }
+    }
+
+    /// The palette of a scheme's resolved half (24-bit).
+    pub fn from_colours(c: &Colours, id: &'static str) -> Self {
+        let mut p = Self {
+            bg_toolbar: hex(c.bg_toolbar),
+            bg_sidebar: hex(c.bg_sidebar),
+            bg_list: hex(c.bg_list),
+            bg_list_selected: hex(c.bg_list_selected),
+            bg_diff: hex(c.bg_diff),
+            bg_section: hex(c.bg_section),
+            bg_file_header: hex(c.bg_file_header),
+            bg_hunk_header: hex(c.bg_hunk_header),
+            bg_gutter: hex(c.bg_gutter),
+            bg_added: hex(c.bg_added),
+            bg_removed: hex(c.bg_removed),
+            bg_added_gutter: hex(c.bg_added_gutter),
+            bg_removed_gutter: hex(c.bg_removed_gutter),
+            bg_line_selected: hex(c.bg_line_selected),
+            bg_modal: hex(c.bg_modal),
+            border: hex(c.border),
+            text: hex(c.text),
+            text_strong: hex(c.text_strong),
+            text_muted: hex(c.text_muted),
+            text_faint: hex(c.text_faint),
+            text_added: hex(c.text_added),
+            text_removed: hex(c.text_removed),
+            accent: hex(c.accent),
+            accent_text: hex(c.accent_text),
+            danger: hex(c.danger),
+            warning: hex(c.warning),
+            success: hex(c.success),
+            tag: hex(c.tag),
+            remote: hex(c.remote),
+            compare: hex(c.compare),
+            bg_compare: hex(c.bg_compare),
+            lanes: c.lanes.map(hex),
+            syntax_colours: c.syntax,
+            depth: ColorDepth::TrueColor,
+            appearance: c.appearance,
+            scheme: id,
+            roles16: Arc::default(),
+            rows256: Arc::default(),
         };
-        Self { depth, ..p }
+        // The first role wins for a colour several share (gitti's own dark half: the tag
+        // and warning yellow, the same 16-colour role; schemes keep their roles apart).
+        let mut m = HashMap::new();
+        for (from, to) in p.colors().into_iter().zip(Self::ansi16(p.appearance)) {
+            m.entry(from).or_insert(to);
+        }
+        p.roles16 = Arc::new(m);
+        p.rows256 = Arc::new(rows_256(&p));
+        p
     }
 
     pub fn is_dark(&self) -> bool {
@@ -82,105 +142,36 @@ impl Palette {
         if self.is_dark() { lift } else { -lift }
     }
 
+    /// gitti's own dark palette (the default scheme).
+    #[cfg(test)]
     pub fn dark() -> Self {
-        Self {
-            bg_toolbar: hex(0x1e252c),
-            bg_sidebar: hex(0x272f37),
-            bg_list: hex(0x2f3741),
-            bg_list_selected: hex(0x414c5a),
-            bg_diff: hex(0x33404e),
-            bg_section: hex(0x28323d),
-            bg_file_header: hex(0x4d5f70),
-            bg_hunk_header: hex(0x3f4f5e),
-            bg_gutter: hex(0x3b4957),
-            bg_added: hex(0x36757e),
-            bg_removed: hex(0x7a4450),
-            bg_added_gutter: hex(0x305d67),
-            bg_removed_gutter: hex(0x5f3a43),
-            bg_line_selected: hex(0x4a70a8),
-            bg_modal: hex(0x384452),
-            border: hex(0x1b222a),
-            text: hex(0xd4d9e1),
-            text_strong: hex(0xf2f4f7),
-            text_muted: hex(0x9aa3ae),
-            text_faint: hex(0x76808b),
-            text_added: hex(0xe3f4f2),
-            text_removed: hex(0xf6e4e7),
-            accent: hex(0x7aaee8),
-            accent_text: hex(0x10141a),
-            danger: hex(0xe5737f),
-            warning: hex(0xe5c07b),
-            success: hex(0x86c79a),
-            tag: hex(0xe5c07b),
-            remote: hex(0x9aa5b4),
-            compare: hex(0xb18be8),
-            bg_compare: hex(0x463d5e),
-            lanes: [
-                hex(0x7aaee8),
-                hex(0xe57fb1),
-                hex(0x86c79a),
-                hex(0xe5a45f),
-                hex(0xb18be8),
-                hex(0x5fc4cf),
-                hex(0xe5d06f),
-                hex(0xe5737f),
-            ],
-            depth: ColorDepth::TrueColor,
-            appearance: Appearance::Dark,
-        }
+        Self::new(scheme::DEFAULT, Appearance::Dark, ColorDepth::TrueColor)
     }
 
-    /// The light palette, as gitti's `Palette::light`.
+    /// gitti's own light palette.
+    #[cfg(test)]
     pub fn light() -> Self {
-        Self {
-            bg_toolbar: hex(0xdce3ea),
-            bg_sidebar: hex(0xe8edf2),
-            bg_list: hex(0xf3f6f9),
-            bg_list_selected: hex(0xcfdae6),
-            bg_diff: hex(0xfafbfc),
-            bg_section: hex(0xe6ebf0),
-            bg_file_header: hex(0xd2dce6),
-            bg_hunk_header: hex(0xe1e8ef),
-            bg_gutter: hex(0xedf1f5),
-            bg_added: hex(0xd2eee8),
-            bg_removed: hex(0xf6dce0),
-            bg_added_gutter: hex(0xbde3da),
-            bg_removed_gutter: hex(0xeec8ce),
-            bg_line_selected: hex(0xaecaee),
-            bg_modal: hex(0xf6f8fa),
-            border: hex(0xc2ccd6),
-            text: hex(0x29323c),
-            text_strong: hex(0x0f151c),
-            text_muted: hex(0x56616d),
-            text_faint: hex(0x818c99),
-            text_added: hex(0x0f312b),
-            text_removed: hex(0x3c1118),
-            accent: hex(0x2d6cbc),
-            accent_text: hex(0xffffff),
-            danger: hex(0xbf3644),
-            warning: hex(0x9c6400),
-            success: hex(0x2a8047),
-            tag: hex(0x946200),
-            remote: hex(0x596677),
-            compare: hex(0x7449c0),
-            bg_compare: hex(0xe4daf5),
-            lanes: [
-                hex(0x2d6cbc),
-                hex(0xbf3f7c),
-                hex(0x2a8047),
-                hex(0xb8620f),
-                hex(0x7449c0),
-                hex(0x10808f),
-                hex(0x8a7600),
-                hex(0xbf3644),
-            ],
-            depth: ColorDepth::TrueColor,
-            appearance: Appearance::Light,
+        Self::new(scheme::DEFAULT, Appearance::Light, ColorDepth::TrueColor)
+    }
+
+    /// `c` as this palette's terminal shows it (only RGB colours change): the nearest
+    /// xterm-256 colour, or in 16 colours its role's colour (by hue / lightness when it
+    /// is none of the palette's).
+    pub fn shown(&self, c: Color) -> Color {
+        let Color::Rgb(r, g, b) = c else {
+            return c;
+        };
+        match self.depth {
+            ColorDepth::TrueColor => c,
+            ColorDepth::Ansi256 => {
+                Color::Indexed(self.rows256.get(&c).copied().unwrap_or_else(|| to_256(r, g, b)))
+            }
+            ColorDepth::Ansi16 => self.roles16.get(&c).copied().unwrap_or_else(|| to_16(r, g, b)),
         }
     }
 
     /// Every colour of the palette, in field order (lanes last).
-    fn colors(&self) -> Vec<Color> {
+    pub fn colors(&self) -> Vec<Color> {
         let mut v = vec![
             self.bg_toolbar,
             self.bg_sidebar,
@@ -219,7 +210,7 @@ impl Palette {
     }
 
     /// The palette's roles in 16 colours (same field order as [`Self::colors`]).
-    fn ansi16(a: Appearance) -> Vec<Color> {
+    pub fn ansi16(a: Appearance) -> Vec<Color> {
         match a {
             Appearance::Dark => Self::ansi16_dark(),
             Appearance::Light => Self::ansi16_light(),
@@ -323,22 +314,9 @@ impl Palette {
         self.lanes[color as usize % self.lanes.len()]
     }
 
-    /// Syntax colours, as gitti's (`highlight::syntax_hex`): dark = gpui-component's
-    /// default dark highlight theme, light = darker tones of the same hues.
+    /// The scheme's syntax colour of a category (as gitti's `highlight::syntax_style`).
     pub fn syntax(&self, c: Category) -> Option<Color> {
-        let pick = |d: u32, l: u32| Some(hex(if self.is_dark() { d } else { l }));
-        match c {
-            Category::Comment => pick(0x9d9d9d, 0x6a737d),
-            Category::String => pick(0xa3e09f, 0x1f7a33),
-            Category::Keyword => pick(0x87b1f6, 0x1d5bb8),
-            Category::Function => pick(0xb3c5f3, 0x3a4fa8),
-            Category::Type => pick(0xcba6f7, 0x8338bd),
-            Category::Number | Category::Constant | Category::Heading => pick(0xcc9e00, 0x925c00),
-            Category::Property => pick(0xbcc4e0, 0x3b5578),
-            Category::Tag => pick(0x419cff, 0x1560c4),
-            Category::Attribute => pick(0x7faef9, 0x2c66ab),
-            Category::Operator | Category::Punctuation => None,
-        }
+        self.syntax_colours.get(c).map(hex)
     }
 }
 
@@ -403,27 +381,16 @@ impl ColorDepth {
         }
     }
 
-    /// `c` as this depth shows it (only RGB colours change).
-    pub fn map(self, c: Color) -> Color {
-        let Color::Rgb(r, g, b) = c else {
-            return c;
-        };
-        match self {
-            Self::TrueColor => c,
-            Self::Ansi256 => Color::Indexed(to_256(r, g, b)),
-            Self::Ansi16 => roles16().get(&c).copied().unwrap_or_else(|| to_16(r, g, b)),
-        }
-    }
 }
 
-/// Maps a drawn frame down to `depth` (after drawing, so blends and syntax colours are
-/// covered as well).
-pub fn reduce(buf: &mut Buffer, depth: ColorDepth) {
-    if depth == ColorDepth::TrueColor {
+/// Maps a drawn frame down to the palette's depth (after drawing, so blends and syntax
+/// colours are covered as well).
+pub fn reduce(buf: &mut Buffer, p: &Palette) {
+    if p.depth == ColorDepth::TrueColor {
         return;
     }
     for cell in &mut buf.content {
-        let (fg, bg) = (depth.map(cell.fg), depth.map(cell.bg));
+        let (fg, bg) = (p.shown(cell.fg), p.shown(cell.bg));
         // Two nearby shades can fall on one colour: the text gets a readable one instead.
         cell.fg = if fg == bg && !cell.symbol().trim().is_empty() {
             contrast(bg)
@@ -472,20 +439,51 @@ fn indexed_lightness(i: u8) -> u8 {
     }
 }
 
-/// Both palettes' colours → their 16-colour role (the first role wins for colours shared
-/// by several; the dark and the light palette share none).
-fn roles16() -> &'static HashMap<Color, Color> {
-    static ROLES: OnceLock<HashMap<Color, Color>> = OnceLock::new();
-    ROLES.get_or_init(|| {
-        let mut m = HashMap::new();
-        for a in [Appearance::Dark, Appearance::Light] {
-            let p = Palette::for_appearance(a, ColorDepth::TrueColor);
-            for (from, to) in p.colors().into_iter().zip(Palette::ansi16(a)) {
-                m.entry(from).or_insert(to);
-            }
+/// The backgrounds that tell rows apart, in 256 colours: each keeps its nearest xterm
+/// colour ([`to_256`]) unless an earlier one has it; then it takes the nearest free one by
+/// OKLab distance (close grounds of a scheme can fall on one index). Only the moved ones
+/// are listed — gitti's own palettes have none.
+fn rows_256(p: &Palette) -> HashMap<Color, u8> {
+    let rgb = |c: Color| match c {
+        Color::Rgb(r, g, b) => Some((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)),
+        _ => None,
+    };
+    let mut taken: Vec<u8> = Vec::new();
+    let mut moved = HashMap::new();
+    for c in [p.bg_list, p.bg_list_selected, p.bg_added, p.bg_removed, p.bg_line_selected] {
+        let Some(v) = rgb(c) else { continue };
+        let nearest = to_256((v >> 16) as u8, (v >> 8) as u8, v as u8);
+        if !taken.contains(&nearest) {
+            taken.push(nearest);
+            continue;
         }
-        m
-    })
+        let free = (16..=255u8)
+            .filter(|i| !taken.contains(i))
+            .min_by(|a, b| {
+                let d = |i: u8| gitti_core::scheme::colour::distance(v, xterm_rgb(i));
+                d(*a).total_cmp(&d(*b))
+            })
+            .unwrap_or(nearest);
+        taken.push(free);
+        moved.insert(c, free);
+    }
+    moved
+}
+
+/// The RGB of xterm-256 colour `i` (16–255: the cube and the grey ramp).
+fn xterm_rgb(i: u8) -> u32 {
+    const LEVELS: [u32; 6] = [0, 95, 135, 175, 215, 255];
+    match i {
+        16..232 => {
+            let n = usize::from(i - 16);
+            (LEVELS[n / 36] << 16) | (LEVELS[n / 6 % 6] << 8) | LEVELS[n % 6]
+        }
+        232.. => {
+            let g = 8 + 10 * u32::from(i - 232);
+            (g << 16) | (g << 8) | g
+        }
+        _ => 0,
+    }
 }
 
 /// The nearest xterm-256 colour among the 6×6×6 cube (16–231) and the grey ramp
@@ -553,6 +551,11 @@ pub fn to_16(r: u8, g: u8, b: u8) -> Color {
 mod tests {
     use super::*;
 
+    /// `p` at colour depth `d`.
+    fn at(p: &Palette, d: ColorDepth) -> Palette {
+        Palette { depth: d, ..p.clone() }
+    }
+
     fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |k| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
     }
@@ -590,13 +593,16 @@ mod tests {
         assert_eq!(to_256(128, 128, 128), 244);
         assert_eq!(to_256(8, 8, 8), 232);
         assert_eq!(to_256(238, 238, 238), 255);
+        assert_eq!((xterm_rgb(16), xterm_rgb(231), xterm_rgb(232)), (0, 0xffffff, 0x080808));
+        assert_eq!(xterm_rgb(111), 0x87afff);
     }
 
     /// The backgrounds that tell rows apart stay apart in 256 colours.
     #[gitti_test::test]
     fn palette_in_256_keeps_its_distinctions() {
         let p = Palette::dark();
-        let m = |c| ColorDepth::Ansi256.map(c);
+        let p256 = at(&p, ColorDepth::Ansi256);
+        let m = |c| p256.shown(c);
         let rows = [p.bg_list, p.bg_list_selected, p.bg_added, p.bg_removed, p.bg_line_selected];
         for (i, a) in rows.iter().enumerate() {
             for b in &rows[i + 1..] {
@@ -610,7 +616,8 @@ mod tests {
     #[gitti_test::test]
     fn palette_in_16_colours() {
         let p = Palette::dark();
-        let m = |c| ColorDepth::Ansi16.map(c);
+        let p16 = at(&p, ColorDepth::Ansi16);
+        let m = |c| p16.shown(c);
         assert_eq!(m(p.bg_list), Color::Black);
         assert_eq!(m(p.bg_list_selected), Color::Blue);
         assert_eq!(m(p.bg_added), Color::Green);
@@ -637,7 +644,8 @@ mod tests {
     #[gitti_test::test]
     fn light_palette_in_16_colours() {
         let p = Palette::light();
-        let m = |c| ColorDepth::Ansi16.map(c);
+        let p16 = at(&p, ColorDepth::Ansi16);
+        let m = |c| p16.shown(c);
         assert_eq!(m(p.bg_list), Color::White);
         assert_eq!(m(p.text), Color::Black);
         assert_eq!(m(p.bg_added), Color::LightGreen);
@@ -652,7 +660,8 @@ mod tests {
         let dark = Palette::dark().colors();
         let light = Palette::light();
         assert!(light.colors().iter().all(|c| !dark.contains(c)));
-        let m = |c| ColorDepth::Ansi256.map(c);
+        let l256 = at(&light, ColorDepth::Ansi256);
+        let m = |c| l256.shown(c);
         let rows = [light.bg_list, light.bg_list_selected, light.bg_added, light.bg_removed, light.bg_line_selected];
         for (i, a) in rows.iter().enumerate() {
             for b in &rows[i + 1..] {
@@ -670,9 +679,9 @@ mod tests {
         let mut buf = Buffer::empty(Rect::new(0, 0, 3, 1));
         buf.set_style(buf.area, Style::new().fg(p.text).bg(p.bg_added));
         let mut b16 = buf.clone();
-        reduce(&mut buf, ColorDepth::TrueColor);
+        reduce(&mut buf, &p);
         assert_eq!(buf[(1, 0)].bg, p.bg_added);
-        reduce(&mut b16, ColorDepth::Ansi16);
+        reduce(&mut b16, &at(&p, ColorDepth::Ansi16));
         assert!(b16.content.iter().all(|c| c.fg == Color::Gray && c.bg == Color::Green));
         // Faint text on a slightly lifted background: both dark grey in 16 colours, the
         // text gets grey; blank cells keep theirs.
@@ -681,14 +690,81 @@ mod tests {
         buf.set_style(buf.area, faint_on_lift);
         buf[(0, 0)].set_symbol("x");
         let mut b256 = buf.clone();
-        reduce(&mut buf, ColorDepth::Ansi16);
+        reduce(&mut buf, &at(&p, ColorDepth::Ansi16));
         assert_eq!((buf[(0, 0)].fg, buf[(0, 0)].bg), (Color::Gray, Color::DarkGray));
         assert_eq!(buf[(1, 0)].fg, Color::DarkGray);
-        reduce(&mut b256, ColorDepth::Ansi256);
+        reduce(&mut b256, &at(&p, ColorDepth::Ansi256));
         assert_ne!(b256[(0, 0)].fg, b256[(0, 0)].bg);
         assert_eq!(contrast(Color::Indexed(250)), Color::Indexed(235));
         assert_eq!(contrast(Color::Indexed(236)), Color::Indexed(252));
         assert_eq!(contrast(Color::LightYellow), Color::Black);
         assert_eq!(contrast(Color::Red), Color::White);
+    }
+
+    /// Every scheme in 256 colours: the backgrounds that tell rows apart stay apart, text
+    /// stays off its grounds. In 16 colours every scheme gets the roles' colours of gitti's
+    /// own palette (the terminal's colours), so its look there is today's.
+    #[gitti_test::test]
+    fn every_scheme_in_256_and_16_colours() {
+        let mut bad = Vec::new();
+        for s in gitti_core::scheme::all() {
+            for a in [Appearance::Dark, Appearance::Light] {
+                let p = Palette::new(&s.id, a, ColorDepth::Ansi256);
+                let m = |c| p.shown(c);
+                let rows = [
+                    ("list", p.bg_list),
+                    ("selected row", p.bg_list_selected),
+                    ("added", p.bg_added),
+                    ("removed", p.bg_removed),
+                    ("selected line", p.bg_line_selected),
+                ];
+                for (i, (x, a1)) in rows.iter().enumerate() {
+                    for (y, b1) in &rows[i + 1..] {
+                        if m(*a1) == m(*b1) {
+                            bad.push(format!("{} {a:?} 256: {x} = {y}", s.id));
+                        }
+                    }
+                }
+                for (fg, bg, what) in [
+                    (p.text, p.bg_list, "text / list"),
+                    (p.text, p.bg_diff, "text / diff"),
+                    (p.text_added, p.bg_added, "text / added"),
+                    (p.text_removed, p.bg_removed, "text / removed"),
+                    (p.bg_diff, p.bg_list_selected, "diff / selected row"),
+                ] {
+                    if m(fg) == m(bg) {
+                        bad.push(format!("{} {a:?} 256: {what} the same", s.id));
+                    }
+                }
+                // 16 colours: by role, exactly gitti's mapping.
+                let p16 = at(&p, ColorDepth::Ansi16);
+                let mapped: Vec<Color> = p16.colors().into_iter().map(|c| p16.shown(c)).collect();
+                let want = Palette::ansi16(a);
+                if s.id != gitti_core::scheme::DEFAULT && mapped != want {
+                    bad.push(format!("{} {a:?} 16: roles {mapped:?}", s.id));
+                }
+                if p16.shown(p.text) == p16.shown(p.bg_list) {
+                    bad.push(format!("{} {a:?} 16: text on its ground", s.id));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// The default scheme is gitti's palette as it was (spot checks), syntax colours
+    /// included.
+    #[gitti_test::test]
+    fn default_scheme_is_gittis_palette() {
+        let d = Palette::dark();
+        assert_eq!((d.bg_list, d.accent, d.bg_added), (hex(0x2f3741), hex(0x7aaee8), hex(0x36757e)));
+        assert_eq!(d.syntax(Category::String), Some(hex(0xa3e09f)));
+        let l = Palette::light();
+        assert_eq!((l.bg_list, l.text, l.tag), (hex(0xf3f6f9), hex(0x29323c), hex(0x946200)));
+        assert_eq!(l.syntax(Category::Keyword), Some(hex(0x1d5bb8)));
+        assert_eq!(Palette::new("no-such", Appearance::Dark, ColorDepth::TrueColor).scheme, "gitti");
+        // In 256 colours gitti's rows need no moved index.
+        assert!(d.rows256.is_empty() && l.rows256.is_empty());
+        let nord = Palette::new("nord", Appearance::Light, ColorDepth::Ansi256);
+        assert_eq!((nord.scheme, nord.depth), ("nord", ColorDepth::Ansi256));
     }
 }

@@ -76,6 +76,7 @@ pub fn main() {
         ("keyboard_layout", keyboard_layout),
         ("text_antialiasing", text_antialiasing),
         ("theme_choice", theme_choice),
+        ("scheme_choice", scheme_choice),
         ("settings_list_choices", settings_list_choices),
         ("theme_menu", theme_menu),
     ];
@@ -2507,6 +2508,58 @@ fn theme_choice(ui: &mut Ui) {
         }
     }
     ui.step("action:gitti::ThemeDark");
+}
+
+/// Settings ▸ Appearance ▸ Colour scheme, View ▸ Colour Scheme ▸ and the palette: the
+/// palette and the component theme switch at once (no git), the choice is saved (shared
+/// with gitty), the menu marks the shown scheme; another scheme keeps the layout
+/// invariants and the buttons' colours in both halves. Ends with gitti, dark.
+fn scheme_choice(ui: &mut Ui) {
+    let expect = |ui: &mut Ui, how: &str, id: &str| {
+        let got = ui.cx.update(|cx| testing::color_scheme(cx));
+        if got != (id.to_string(), testing_scheme_id(id), true) {
+            ui.fail(format!("{how}: saved / shown / components {got:?}, expected {id}"));
+        }
+    };
+    let n = ui.n_git();
+    ui.step("settings:appearance");
+    ui.click_setting("scheme-nord");
+    expect(ui, "Settings ▸ Nord", "nord");
+    ui.check("settings in nord");
+    ui.step("key:escape");
+    ui.step("menubar:View ▸ Colour Scheme ▸ Catppuccin");
+    expect(ui, "View ▸ Colour Scheme ▸ Catppuccin", "catppuccin");
+    ui.frame();
+    let marked: Vec<String> = gitti_app::testing_menus::submenu_items()
+        .into_iter()
+        .filter(|(m, _, _, checked)| m == "View ▸ Colour Scheme" && *checked)
+        .map(|(_, l, _, _)| l)
+        .collect();
+    if marked != ["Catppuccin"] {
+        ui.fail(format!("View ▸ Colour Scheme marks {marked:?}, expected Catppuccin"));
+    }
+    ui.step("palette:colour scheme: gruvbox");
+    expect(ui, "palette Colour Scheme: Gruvbox", "gruvbox");
+    match ui.status() {
+        Some((text, false)) if text == "Colour scheme: Gruvbox" => {}
+        other => ui.fail(format!("palette Gruvbox: status {other:?}")),
+    }
+    ui.no_git_since(n, "choosing colour schemes");
+    for (theme, half) in [("gitti::ThemeLight", "light"), ("gitti::ThemeDark", "dark")] {
+        ui.step(&format!("action:{theme}"));
+        ui.check(&format!("gruvbox {half}"));
+        let problems = ui.cx.update(|cx| testing::button_colour_problems(cx));
+        if !problems.is_empty() {
+            ui.fail(format!("gruvbox {half}: buttons: {}", problems.join("; ")));
+        }
+    }
+    ui.step("menubar:View ▸ Colour Scheme ▸ gitti");
+    expect(ui, "View ▸ Colour Scheme ▸ gitti", "gitti");
+}
+
+/// The shown scheme's id as the palette keeps it (`&'static str`).
+fn testing_scheme_id(id: &str) -> &'static str {
+    gitti_core::scheme::or_default(id).id.as_str()
 }
 
 /// Settings ▸ History & Sidebar: the commit list rows and the branch orders (also in the

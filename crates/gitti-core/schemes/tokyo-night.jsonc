@@ -1,0 +1,38 @@
+// Tokyo Night (Night) and Tokyo Night Day, after the tokyonight.nvim colours;
+// the Day half's blue text is one step deeper to reach 4.5 : 1.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "tokyo-night",
+  "name": "Tokyo Night",
+  "summary": "Night / Day: deep indigo, neon blue and violet",
+  "licence": "Apache-2.0",
+  "source": "https://github.com/folke/tokyonight.nvim",
+  "dark": {
+    "background": "#1A1B26", "chrome": "#16161E", "raised": "#333441",
+    "text": "#C0CAF5", "muted": "#A9B1D6", "selection": "#283457", "border": "#32333F",
+    "accent": "#7AA2F7", "accent_text": "#09090E",
+    "added": "#9ECE6A", "removed": "#F7768E", "warning": "#E0AF68", "tag": "#E0AF68",
+    "compare": "#BB9AF7",
+    "syntax": {
+      "comment": "#A9B1D6", "string": "#9ECE6A", "keyword": "#BB9AF7",
+      "function": "#7DCFFF", "type": "#E0AF68", "number": "#FF9E64",
+      "property": "#ACCBF8", "tag": "#F7768E", "attribute": "#73DACA"
+    },
+    "ansi": ["#15161E", "#F7768E", "#9ECE6A", "#E0AF68", "#7AA2F7", "#BB9AF7", "#7DCFFF", "#A9B1D6",
+             "#414868", "#FF899D", "#9FE044", "#FABA4A", "#8DB0FF", "#C7A9FF", "#A4DAFF", "#C0CAF5"]
+  },
+  "light": {
+    "background": "#E1E2E7", "chrome": "#D0D5E3", "raised": "#AAAFBC",
+    "text": "#244AA7", "muted": "#4A5995", "selection": "#B8C2E4", "border": "#A7ACB9",
+    "accent": "#2374DF", "accent_text": "#FFFFFF",
+    "added": "#446025", "removed": "#B30043", "warning": "#705123", "tag": "#8C6C3E",
+    "compare": "#9854F1",
+    "syntax": {
+      "comment": "#4A5995", "string": "#446025", "keyword": "#9854F1",
+      "function": "#007197", "type": "#8C6C3E", "number": "#B15C00",
+      "property": "#1956A2", "tag": "#B30043", "attribute": "#387068"
+    },
+    "ansi": ["#244AA7", "#F52A65", "#587539", "#8C6C3E", "#2E7DE9", "#9854F1", "#007197", "#6172B0",
+             "#7A7F9D", "#EE3467", "#5C8524", "#A27629", "#287EF2", "#9E5CF8", "#007EA8", "#3760BF"]
+  }
+}

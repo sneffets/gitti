@@ -1,0 +1,38 @@
+// Flexoki dark and light, after the Flexoki palette.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "flexoki",
+  "name": "Flexoki",
+  "summary": "Dark / light: inky colours on near black or paper",
+  "licence": "MIT",
+  "source": "https://github.com/kepano/flexoki",
+  "copyright": "Copyright (c) 2023 Steph Ango",
+  "dark": {
+    "background": "#100F0F", "chrome": "#1C1B1A", "raised": "#353433",
+    "text": "#CECDC3", "muted": "#878580", "selection": "#403E3C", "border": "#343332",
+    "accent": "#3AA99F", "accent_text": "#060505",
+    "added": "#94A848", "removed": "#E96355", "warning": "#D0A215", "tag": "#D0A215",
+    "compare": "#8B7EC8",
+    "syntax": {
+      "comment": "#878580", "string": "#94A848", "keyword": "#8B7EC8",
+      "function": "#4385BE", "type": "#D0A215", "number": "#DA702C",
+      "property": "#A4B7C2", "tag": "#E96355", "attribute": "#3AA99F"
+    },
+    "ansi": ["#100F0F", "#B1322B", "#66800B", "#AD8301", "#2361A9", "#A53473", "#24837B", "#878580",
+             "#6F6E69", "#D14D41", "#879A39", "#D0A215", "#4385BE", "#CE5D97", "#3AA99F", "#CECDC3"]
+  },
+  "light": {
+    "background": "#FFFCF0", "chrome": "#F2F0E5", "raised": "#CBC9BE",
+    "text": "#100F0F", "muted": "#6E6D68", "selection": "#DAD8CE", "border": "#C7C6BB",
+    "accent": "#24837B", "accent_text": "#FFFFFF",
+    "added": "#576E00", "removed": "#AF3029", "warning": "#836200", "tag": "#AD8301",
+    "compare": "#5E409D",
+    "syntax": {
+      "comment": "#6E6D68", "string": "#576E00", "keyword": "#5E409D",
+      "function": "#205EA6", "type": "#AD8301", "number": "#BC5215",
+      "property": "#15273C", "tag": "#AF3029", "attribute": "#24837B"
+    },
+    "ansi": ["#100F0F", "#D14D41", "#879A39", "#B68C00", "#4385BE", "#CE5D97", "#30A198", "#FFFCF0",
+             "#6F6E69", "#AF3029", "#66800B", "#AD8301", "#205EA6", "#A02F6F", "#24837B", "#F2F0E5"]
+  }
+}

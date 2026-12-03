@@ -99,6 +99,9 @@ pub const MENU_COMMANDS: &[MenuCommand] = &[
     both("ThemeSystem", "Auto Theme"),
     both("ThemeLight", "Light Theme"),
     both("ThemeDark", "Dark Theme"),
+    // View ▸ Colour Scheme ▸ <name>: one action with the scheme's id (`scheme`); both
+    // palettes have "Colour Scheme: <name>" for every scheme.
+    both("SetColourScheme", "Colour Scheme: gitti"),
     // The sidebar's branch order (`branch_order::BranchSort::label`).
     both("SortBranchesByName", "Sort Branches by Name"),
     both("SortBranchesByDate", "Sort Branches by Last Commit Date"),

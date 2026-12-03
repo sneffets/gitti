@@ -202,8 +202,10 @@ pub fn run() {
         .run(move |cx| {
             gitti_core::startup::mark("GPU / window system ready");
             init(cx);
-            // The saved theme (light / dark / like the OS) before the first window.
-            theme::apply_theme(theme::Settings::load().theme, None, cx);
+            // The saved theme (light / dark / like the OS) and colour scheme before the
+            // first window.
+            let saved = theme::Settings::load();
+            theme::apply_theme(saved.theme, &saved.color_scheme, None, cx);
             // Linux has no system dialog for questions: gitti draws its own.
             if prompt::wanted() {
                 prompt::install(cx);
@@ -882,6 +884,15 @@ pub mod testing {
         )
     }
 
+    /// The colour scheme: (saved id, the shown palette's, whether the component theme
+    /// follows that palette — the primary button its accent, popovers its dialog ground).
+    pub fn color_scheme(cx: &App) -> (String, &'static str, bool) {
+        let saved = crate::theme::Settings::load().color_scheme;
+        let p = cx.global::<crate::theme::Palette>();
+        let c = &gpui_kit::component::Theme::global(cx).colors;
+        (saved, p.scheme, c.button_primary == p.accent && c.popover == p.bg_modal)
+    }
+
     /// What is wrong with the buttons' colours in the component theme now (empty = all
     /// right): the action button must be our accent, a destructive one our danger red,
     /// the default fill must differ from the surfaces buttons stand on (a fill equal to
@@ -1426,10 +1437,57 @@ pub mod testing_menus {
         out
     }
 
+    /// Every entry of the menu bar's submenus as (menu ▸ submenu, label, action name,
+    /// checked).
+    pub fn submenu_items() -> Vec<(String, String, String, bool)> {
+        let mut out = Vec::new();
+        for m in crate::menu_bar() {
+            for it in m.items {
+                if let MenuItem::Submenu(sub) = it {
+                    for it in sub.items {
+                        if let MenuItem::Action { name, action, checked, .. } = it {
+                            out.push((
+                                format!("{} ▸ {}", m.name, sub.name),
+                                name.to_string(),
+                                action.name().to_string(),
+                                checked,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// The menu bar as it is shown now: (menu, label as shown, action, reason when greyed —
     /// then the label ends with it).
     pub fn live_menu_items() -> Vec<crate::LiveMenuItem> {
         crate::LIVE_MENUS.with(|l| l.borrow().clone())
+    }
+
+    /// Runs the menu-bar item at `path` — its labels joined by "▸" ("View ▸ Colour Scheme ▸
+    /// Nord") — as a click on it does.
+    pub fn dispatch_label(path: &str, window: &mut Window, cx: &mut App) -> anyhow::Result<()> {
+        fn find(items: Vec<MenuItem>, path: &[&str]) -> Option<Box<dyn Action>> {
+            let (first, rest) = path.split_first()?;
+            items.into_iter().find_map(|it| match it {
+                MenuItem::Action { name, action, .. } if rest.is_empty() && name.as_ref() == *first => {
+                    Some(action)
+                }
+                MenuItem::Submenu(m) if m.name.as_ref() == *first => find(m.items, rest),
+                _ => None,
+            })
+        }
+        let parts: Vec<&str> = path.split('▸').map(str::trim).collect();
+        let (menu, rest) = parts.split_first().ok_or_else(|| anyhow::anyhow!("empty menu path"))?;
+        let action = crate::menu_bar()
+            .into_iter()
+            .filter(|m| m.name.as_ref() == *menu)
+            .find_map(|m| find(m.items, rest))
+            .ok_or_else(|| anyhow::anyhow!("no menu item {path}"))?;
+        window.dispatch_action(action, cx);
+        Ok(())
     }
 
     /// Runs the action `name` in the main window as its menu item does.
@@ -1635,6 +1693,28 @@ actions!(gitti, [CommitListAuto, CommitListOneLine, CommitListTwoLines]);
 
 // View ▸ System / Light / Dark Theme; handlers in `app/theme_ui.rs`.
 actions!(gitti, [ThemeSystem, ThemeLight, ThemeDark]);
+
+/// View ▸ Colour Scheme ▸ <name>: show colour scheme `id` (`gitti_core::scheme`); handled in
+/// `app/theme_ui.rs`.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = gitti, no_json)]
+pub struct SetColourScheme {
+    pub id: String,
+}
+
+thread_local! {
+    /// The colour scheme the View menu marks (the shown one).
+    static MENU_SCHEME: std::cell::Cell<&'static str> =
+        const { std::cell::Cell::new(gitti_core::scheme::DEFAULT) };
+}
+
+/// The shown colour scheme changed (`theme::apply_theme`): the menu bar is rebuilt with it
+/// marked at the next frame (the workspace rebuilds it when its greyed set "changed").
+pub(crate) fn set_menu_scheme(id: &'static str) {
+    if MENU_SCHEME.with(|m| m.replace(id)) != id {
+        MENU_OFF.with(|m| *m.borrow_mut() = None);
+    }
+}
 
 // View ▸ Sort (Remote) Branches by …, Branch ▸ Delete Branches… / Clean Up Merged
 // Branches… / Fast-Forward All Branches; handlers in `app/branch_list.rs`.
@@ -1865,6 +1945,20 @@ fn menu_bar() -> Vec<Menu> {
                 MenuItem::action(ThemeChoice::System.label(Frontend::Gitti), ThemeSystem),
                 MenuItem::action(ThemeChoice::Light.label(Frontend::Gitti), ThemeLight),
                 MenuItem::action(ThemeChoice::Dark.label(Frontend::Gitti), ThemeDark),
+                MenuItem::submenu(Menu {
+                    name: "Colour Scheme".into(),
+                    items: {
+                        let shown = MENU_SCHEME.with(|m| m.get());
+                        gitti_core::scheme::all()
+                            .iter()
+                            .map(|s| {
+                                MenuItem::action(s.name.clone(), SetColourScheme { id: s.id.clone() })
+                                    .checked(s.id == shown)
+                            })
+                            .collect()
+                    },
+                    disabled: false,
+                }),
                 MenuItem::separator(),
                 MenuItem::action("Toggle Topo/Date Order", ToggleOrder),
                 // (The palette marks the current choice, the menu can't.)

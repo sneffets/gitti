@@ -2350,7 +2350,7 @@ impl GittiApp {
         let styles = self
             .file_path(src, file)
             .and_then(|path| self.line_styles(src, &path, l.kind, l.old_no, l.new_no))
-            .map(|st| segment_styles(&l.text, st, a, b, p.appearance))
+            .map(|st| segment_styles(&l.text, st, a, b, &p.syntax))
             .unwrap_or_default();
         // Intra-line diff: the changed characters get a lighter (light palette: darker)
         // background and text (`intraline_strength`, 0 = off), in the shown diff's

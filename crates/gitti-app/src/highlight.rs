@@ -10,8 +10,8 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gitti_core::scheme::Syntax;
 use gitti_core::syntax::{Category, LineCategories};
-use gitti_core::theme_choice::Appearance;
 use gpui_kit::base::input::{
     EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter,
     InputHighlighterFactory,
@@ -41,15 +41,14 @@ pub fn highlight_text(text: &str, lang: &str) -> Vec<LineStyles> {
     gitti_core::syntax::highlight(lang, text).unwrap_or_default()
 }
 
-/// How a category looks. Dark: gpui-component's default dark syntax theme, which gitti used
-/// before it shared gitty's engine; light: darker tones of the same hues. gitty's
-/// `Palette::syntax` has the same colours.
-pub fn syntax_style(c: Category, a: Appearance) -> Option<HighlightStyle> {
+/// How a category looks in the colour scheme's syntax colours (`Palette::syntax`;
+/// gitty's `Palette::syntax` takes the same ones).
+pub fn syntax_style(c: Category, syntax: &Syntax) -> Option<HighlightStyle> {
     let color = |hex: u32| HighlightStyle {
         color: Some(rgb(hex).into()),
         ..Default::default()
     };
-    let hex = syntax_hex(c, a)?;
+    let hex = syntax.get(c)?;
     Some(match c {
         Category::Heading => HighlightStyle {
             font_weight: Some(FontWeight::SEMIBOLD),
@@ -59,33 +58,28 @@ pub fn syntax_style(c: Category, a: Appearance) -> Option<HighlightStyle> {
     })
 }
 
-/// The colour of a category (`None`: the text colour).
-pub fn syntax_hex(c: Category, a: Appearance) -> Option<u32> {
-    let dark = a.is_dark();
-    let pick = |d: u32, l: u32| Some(if dark { d } else { l });
-    match c {
-        Category::Comment => pick(0x9d9d9d, 0x6a737d),
-        Category::String => pick(0xa3e09f, 0x1f7a33),
-        Category::Keyword => pick(0x87b1f6, 0x1d5bb8),
-        Category::Function => pick(0xb3c5f3, 0x3a4fa8),
-        Category::Type => pick(0xcba6f7, 0x8338bd),
-        Category::Number | Category::Constant | Category::Heading => pick(0xcc9e00, 0x925c00),
-        Category::Property => pick(0xbcc4e0, 0x3b5578),
-        Category::Tag => pick(0x419cff, 0x1560c4),
-        Category::Attribute => pick(0x7faef9, 0x2c66ab),
-        Category::Operator | Category::Punctuation => None,
-    }
-}
-
 /// Categories → highlight styles (uncoloured categories dropped).
 pub fn styled(
     ranges: Vec<(Range<usize>, Category)>,
-    a: Appearance,
+    syntax: &Syntax,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
     ranges
         .into_iter()
-        .filter_map(|(r, c)| Some((r, syntax_style(c, a)?)))
+        .filter_map(|(r, c)| Some((r, syntax_style(c, syntax)?)))
         .collect()
+}
+
+thread_local! {
+    /// The shown palette's syntax colours, for the merge editor's highlighter, which
+    /// colours at paint time without a context (`theme::apply_theme` sets it).
+    static SYNTAX: std::cell::Cell<Syntax> = const {
+        std::cell::Cell::new(gitti_core::scheme::Colours::gitti(gitti_core::theme_choice::Appearance::Dark).syntax)
+    };
+}
+
+/// Sets the syntax colours the merge editor paints with.
+pub fn set_syntax(s: Syntax) {
+    SYNTAX.with(|c| c.set(s));
 }
 
 /// Caches highlight results by (language, text) so refreshes don't re-parse unchanged files.
@@ -123,11 +117,11 @@ pub fn segment_styles(
     styles: &LineStyles,
     char_start: usize,
     char_end: usize,
-    a: Appearance,
+    syntax: &Syntax,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
     styled(
         gitti_core::syntax::segment_ranges(raw, styles, char_start, char_end),
-        a,
+        syntax,
     )
 }
 
@@ -138,19 +132,17 @@ pub fn input_highlighter_factory() -> InputHighlighterFactory {
         Some(Box::new(CoreHighlighter {
             lang: SharedString::from(lang.to_string()),
             runs: Vec::new(),
-            appearance: Appearance::Dark,
         }) as Box<dyn InputHighlighter>)
     })
 }
 
 /// [`InputHighlighter`] on `gitti_core::syntax`: the whole text is re-highlighted after
-/// every change (merge results are small; a 2000-line file takes a few ms).
+/// every change (merge results are small; a 2000-line file takes a few ms); the colours
+/// are the shown scheme's at paint time, so a scheme change recolours it at once.
 struct CoreHighlighter {
     lang: SharedString,
-    /// Coloured runs over the whole text (byte offsets), in order.
-    runs: Vec<(Range<usize>, HighlightStyle)>,
-    /// The palette's, taken at every update.
-    appearance: Appearance,
+    /// Highlighted runs over the whole text (byte offsets), in order.
+    runs: Vec<(Range<usize>, Category)>,
 }
 
 impl CoreHighlighter {
@@ -158,8 +150,8 @@ impl CoreHighlighter {
         self.runs.clear();
         let mut start = 0;
         for (line, cats) in text.split('\n').zip(highlight_text(text, &self.lang)) {
-            for (r, style) in styled(cats, self.appearance) {
-                self.runs.push((start + r.start..start + r.end, style));
+            for (r, c) in cats {
+                self.runs.push((start + r.start..start + r.end, c));
             }
             start += line.len() + 1;
         }
@@ -177,9 +169,8 @@ impl InputHighlighter for CoreHighlighter {
         text: &Rope,
         _folding: bool,
         _window: &mut Window,
-        cx: &mut Context<EditorState>,
+        _cx: &mut Context<EditorState>,
     ) {
-        self.appearance = crate::theme::PaletteExt::palette(&**cx).appearance;
         self.set_text(&text.to_string());
     }
 
@@ -189,18 +180,22 @@ impl InputHighlighter for CoreHighlighter {
         _resolver: &dyn HighlightStyleResolver,
     ) -> Vec<(Range<usize>, HighlightStyle)> {
         // Ordered, non-overlapping runs covering all of `range` (gaps unstyled).
+        let syntax = SYNTAX.with(|s| s.get());
         let mut out = Vec::new();
         let mut at = range.start;
         let first = self.runs.partition_point(|(r, _)| r.end <= range.start);
-        for (r, style) in &self.runs[first..] {
+        for (r, c) in &self.runs[first..] {
             if r.start >= range.end {
                 break;
             }
+            let Some(style) = syntax_style(*c, &syntax) else {
+                continue;
+            };
             let (a, b) = (r.start.max(range.start), r.end.min(range.end));
             if a > at {
                 out.push((at..a, HighlightStyle::default()));
             }
-            out.push((a..b, *style));
+            out.push((a..b, style));
             at = b;
         }
         if at < range.end {
@@ -218,7 +213,8 @@ impl InputHighlighter for CoreHighlighter {
 mod tests {
     use super::{CoreHighlighter, HighlightStyle, highlight_text, language_for_path, segment_styles};
     use gitti_core::syntax::Category;
-    use gitti_core::theme_choice::Appearance::Dark;
+    use gitti_core::scheme::Colours;
+    use gitti_core::theme_choice::Appearance;
 
     #[gitti_test::test]
     fn languages() {
@@ -236,11 +232,11 @@ mod tests {
         // raw "\tfn x" with "fn" (bytes 1..3) a keyword
         let styles = vec![(1..3, Category::Keyword)];
         // whole line displayed: "    fn x" → "fn" at display bytes 4..6
-        assert_eq!(segment_styles("\tfn x", &styles, 0, usize::MAX, Dark)[0].0, 4..6);
+        assert_eq!(segment_styles("\tfn x", &styles, 0, usize::MAX, &Colours::gitti(Appearance::Dark).syntax)[0].0, 4..6);
         // second wrapped part starting at display char 5 ("n x") → "n" at 0..1
-        assert_eq!(segment_styles("\tfn x", &styles, 5, usize::MAX, Dark)[0].0, 0..1);
+        assert_eq!(segment_styles("\tfn x", &styles, 5, usize::MAX, &Colours::gitti(Appearance::Dark).syntax)[0].0, 0..1);
         // punctuation has no colour: no style at all
-        assert!(segment_styles("{", &vec![(0..1, Category::Punctuation)], 0, 9, Dark).is_empty());
+        assert!(segment_styles("{", &vec![(0..1, Category::Punctuation)], 0, 9, &Colours::gitti(Appearance::Dark).syntax).is_empty());
     }
 
     #[gitti_test::test]
@@ -257,7 +253,6 @@ mod tests {
         let mut h = CoreHighlighter {
             lang: "rust".into(),
             runs: Vec::new(),
-            appearance: Dark,
         };
         let text = "fn a() {}\n// c\n";
         h.set_text(text);

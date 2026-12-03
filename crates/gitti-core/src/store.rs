@@ -163,6 +163,8 @@ pub struct SharedSettings {
     pub tree_style: crate::rows::TreeStyle,
     /// Light or dark colours, or like the system (gitty: the terminal's background).
     pub theme: crate::theme_choice::ThemeChoice,
+    /// The colour scheme's id (`scheme`); an unknown one shows the default.
+    pub color_scheme: String,
 }
 
 impl Default for SharedSettings {
@@ -188,6 +190,7 @@ impl Default for SharedSettings {
             changes_as_tree: false,
             tree_style: crate::rows::TreeStyle::Indented,
             theme: crate::theme_choice::ThemeChoice::System,
+            color_scheme: crate::scheme::DEFAULT.to_string(),
         }
     }
 }

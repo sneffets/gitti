@@ -1,0 +1,37 @@
+// Alm Warm: Alm with orange as the accent.
+// The light half is derived from the dark one.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "alm-warm",
+  "name": "Alm Warm",
+  "summary": "Alm with an orange accent",
+  "licence": "MIT OR Apache-2.0",
+  "dark": {
+    "background": "#1E222A", "chrome": "#2B313D", "raised": "#363D4B",
+    "text": "#CDD3DE", "muted": "#959FB0", "selection": "#384763", "border": "#394050",
+    "accent": "#F9AE58", "accent_text": "#1E1A14",
+    "added": "#A9DBA2", "removed": "#FF9A9E", "warning": "#FAC863", "tag": "#E9C27A",
+    "compare": "#DCAEE6",
+    "syntax": {
+      "comment": "#959FB0", "string": "#A9DBA2", "keyword": "#DCAEE6",
+      "function": "#6FD4D4", "type": "#E9C27A", "number": "#F9AE58",
+      "property": "#B1D3DB", "tag": "#FF9A9E", "attribute": "#9FCFAE"
+    },
+    "ansi": ["#2B313D", "#E8505A", "#5DBB63", "#E8A33C", "#4A8FE0", "#B66FCC", "#2FB3B3", "#CDD3DE",
+             "#666F83", "#FF9A9E", "#A9DBA2", "#FAC863", "#8CC4F5", "#DCAEE6", "#6FD4D4", "#F0F3F8"]
+  },
+  "light": {
+    "background": "#F7F8FA", "chrome": "#E6E9EF", "raised": "#CBD0D9",
+    "text": "#262B35", "muted": "#5A6375", "selection": "#D3E1F5", "border": "#C9CED8",
+    "accent": "#B35A0B", "accent_text": "#FFFFFF",
+    "added": "#2A7937", "removed": "#BC2D36", "warning": "#985600", "tag": "#9A6B14",
+    "compare": "#86489C",
+    "syntax": {
+      "comment": "#5A6375", "string": "#2A7937", "keyword": "#86489C",
+      "function": "#1F7A80", "type": "#9A6B14", "number": "#B35A0B",
+      "property": "#24434C", "tag": "#BC2D36", "attribute": "#2B7A4B"
+    },
+    "ansi": ["#262B35", "#BF3038", "#2E7D3A", "#985600", "#2F6DB0", "#86489C", "#1F7A80", "#C9CED8",
+             "#5A6375", "#D6404A", "#3B9449", "#B36B00", "#3F82C8", "#9E5AB5", "#2A9097", "#F7F8FA"]
+  }
+}

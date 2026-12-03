@@ -1,0 +1,39 @@
+// Nord, after the Nord palette (nord0 to nord15). Nord has no light variant: the light half
+// is derived from its own Snow Storm tones (paper), Polar Night (ink) and darkened Aurora colours.
+// Format: crates/gitti-core/src/scheme.rs. Roles not listed here are derived from these.
+{
+  "id": "nord",
+  "name": "Nord",
+  "summary": "Arctic blue-grey with frost accents",
+  "licence": "MIT",
+  "source": "https://github.com/nordtheme/nord",
+  "copyright": "Copyright (c) 2016-present Sven Greb",
+  "dark": {
+    "background": "#2E3440", "chrome": "#3B4252", "raised": "#575E70",
+    "text": "#D8DEE9", "muted": "#A9AFBB", "selection": "#434C5E", "border": "#565D6E",
+    "accent": "#88C0D0", "accent_text": "#181C24",
+    "added": "#A3BE8C", "removed": "#FF9FA6", "warning": "#EBCB8B", "tag": "#EBCB8B",
+    "compare": "#B48EAD",
+    "syntax": {
+      "comment": "#A9AFBB", "string": "#A3BE8C", "keyword": "#B48EAD",
+      "function": "#81A1C1", "type": "#EBCB8B", "number": "#D08770",
+      "property": "#BECCDD", "tag": "#FF9FA6", "attribute": "#8FBCBB"
+    },
+    "ansi": ["#3B4252", "#BF616A", "#A3BE8C", "#EBCB8B", "#81A1C1", "#B48EAD", "#88C0D0", "#E5E9F0",
+             "#4C566A", "#BF616A", "#A3BE8C", "#EBCB8B", "#81A1C1", "#B48EAD", "#8FBCBB", "#ECEFF4"]
+  },
+  "light": {
+    "background": "#ECEFF4", "chrome": "#E5E9F0", "raised": "#BEC2C9",
+    "text": "#2E3440", "muted": "#4C566A", "selection": "#D8DEE9", "border": "#BBBFC6",
+    "accent": "#5578A3", "accent_text": "#FFFFFF",
+    "added": "#587042", "removed": "#9B414C", "warning": "#816424", "tag": "#A38546",
+    "compare": "#A27D9C",
+    "syntax": {
+      "comment": "#4C566A", "string": "#587042", "keyword": "#A27D9C",
+      "function": "#5E81AC", "type": "#A38546", "number": "#BE7760",
+      "property": "#3C4B60", "tag": "#9B414C", "attribute": "#659190"
+    },
+    "ansi": ["#2E3440", "#BF616A", "#779161", "#A38546", "#5E81AC", "#A27D9C", "#5A91A0", "#4C566A",
+             "#616E88", "#BF616A", "#779161", "#A38546", "#6D8CAB", "#A27D9C", "#659190", "#3B4252"]
+  }
+}
