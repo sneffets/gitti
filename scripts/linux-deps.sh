@@ -58,6 +58,12 @@ check_deps() {
   [ "$missing_cmd" = 0 ] || exit 1
 }
 
+# The build requirements of gitti (gitti + gitty) as `check_deps` takes them: Debian / Ubuntu
+# packages, `PACKAGE/COMMAND` where a command also counts. The release workflow installs
+# them (without the `/COMMAND` part) on its Linux runner.
+GITTI_BUILD_DEPS=(build-essential/cc pkg-config/pkg-config libfontconfig1-dev libfreetype-dev
+  libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan1)
+
 # Debian, Ubuntu and their derivatives (Mint, Pop!_OS, Raspberry Pi OS, …) by /etc/os-release.
 is_debian_like() {
   local id="" id_like=""
