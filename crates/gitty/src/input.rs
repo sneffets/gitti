@@ -1298,6 +1298,7 @@ impl App {
             Command::DiscardAll => self.discard_all(),
             Command::ToggleWhitespace => self.toggle_whitespace(),
             Command::ToggleWrap => self.toggle_wrap(),
+            Command::ToggleSyntax => self.toggle_syntax(),
             Command::MoreContext => self.change_context(1),
             Command::LessContext => self.change_context(-1),
             Command::ToggleOrder => self.toggle_order(),

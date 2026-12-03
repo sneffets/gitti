@@ -183,6 +183,15 @@ impl GittiApp {
         cx.notify();
     }
 
+    /// The pins changed in the store (Settings ▸ Remembered ▸ Unpin All): read again,
+    /// sorted again.
+    pub(super) fn reload_pins(&mut self, cx: &mut Context<Self>) {
+        self.branches.pins_loaded = false;
+        self.update_branch_order();
+        self.sync_side_cursor();
+        cx.notify();
+    }
+
     /// A sort choice (stored, shared with gitty).
     pub(super) fn set_branch_sort(&mut self, remote: bool, sort: BranchSort, cx: &mut Context<Self>) {
         self.update_settings(cx, |s| {

@@ -114,6 +114,131 @@ pub fn spawn_editor(argv: &[OsString], workdir: &Path) -> Result<()> {
         .with_context(|| format!("cannot start editor `{}`", program.to_string_lossy()))
 }
 
+/// Where the command of "Open in Editor" comes from ([`effective`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// The setting `editor_command` (Settings ▸ Editor & Tools ▸ Editor, gitty's Choose
+    /// Editor…).
+    Setting,
+    /// The environment variable `VISUAL` or `EDITOR` (the setting is empty), as git uses
+    /// them.
+    Env(&'static str),
+    /// Neither: the system's default application for the file.
+    System,
+}
+
+/// The editor command "Open in Editor" runs, and where it came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Effective {
+    /// Empty for [`Source::System`].
+    pub command: String,
+    pub source: Source,
+    /// A `$VISUAL` / `$EDITOR` passed over because it is a terminal editor and the app has
+    /// no terminal to give it (gitti): `(variable, value)`.
+    pub skipped: Option<(&'static str, String)>,
+}
+
+impl Effective {
+    /// For a chooser's label: "subl {file}:{line}", "vim (from $EDITOR)", "System default".
+    pub fn label(&self) -> String {
+        match &self.source {
+            Source::Setting => self.command.clone(),
+            Source::Env(var) => format!("{} (from ${var})", self.command),
+            Source::System => "System default".into(),
+        }
+    }
+
+    /// What it does, in a sentence (Settings row, gitty's chooser).
+    pub fn description(&self) -> String {
+        let mut s = match &self.source {
+            Source::Setting => format!("Open in Editor runs `{}`.", self.command),
+            Source::Env(var) => format!(
+                "The setting is empty, so Open in Editor runs ${var} (`{}`), as git does.",
+                self.command
+            ),
+            Source::System => "Open in Editor opens files in the system's default app for them.".into(),
+        };
+        if let Some((var, value)) = &self.skipped {
+            s.push_str(&format!(
+                " ${var} (`{value}`) is a terminal editor, which needs a terminal: gitty runs \
+                 it, gitti passes it over."
+            ));
+        }
+        s
+    }
+}
+
+/// The editor command for "Open in Editor": the setting when set, else `$VISUAL`, else
+/// `$EDITOR` (set but blank counts as unset), else the system's default app. Without a
+/// terminal to hand over (`terminal_ok` false: gitti), a terminal editor from the
+/// environment (`vim`, `nano`, …) is passed over — it could not run; the setting is taken
+/// as it is (its own wrapper, e.g. `ghostty -e nvim`, or a clear error). Both apps use
+/// this, so the same setting and environment pick the same editor wherever it can run.
+pub fn effective(setting: &str, env: &dyn Fn(&str) -> Option<String>, terminal_ok: bool) -> Effective {
+    if !setting.trim().is_empty() {
+        return Effective {
+            command: setting.to_string(),
+            source: Source::Setting,
+            skipped: None,
+        };
+    }
+    let mut skipped = None;
+    for var in ["VISUAL", "EDITOR"] {
+        let Some(value) = env(var).filter(|v| !v.trim().is_empty()) else {
+            continue;
+        };
+        if !terminal_ok && is_terminal_editor(&split_command_line(&value)) {
+            skipped.get_or_insert((var, value));
+            continue;
+        }
+        return Effective {
+            command: value,
+            source: Source::Env(var),
+            skipped,
+        };
+    }
+    Effective {
+        command: String::new(),
+        source: Source::System,
+        skipped,
+    }
+}
+
+/// [`effective`] with this process's environment.
+pub fn effective_now(setting: &str, terminal_ok: bool) -> Effective {
+    effective(setting, &|k| std::env::var(k).ok(), terminal_ok)
+}
+
+/// Editors a chooser offers when found on `PATH`: (name, command). The command is the bare
+/// program: [`editor_argv`] adds the file and line in its syntax.
+pub const KNOWN_EDITORS: &[(&str, &str)] = &[
+    ("Visual Studio Code", "code"),
+    ("Cursor", "cursor"),
+    ("VSCodium", "codium"),
+    ("Windsurf", "windsurf"),
+    ("Zed", "zed"),
+    ("subl", "subl"),
+    ("TextMate", "mate"),
+    ("Helix", "hx"),
+    ("Neovim", "nvim"),
+    ("Vim", "vim"),
+    ("Emacs", "emacs"),
+    ("Nano", "nano"),
+    ("Micro", "micro"),
+    ("Kakoune", "kak"),
+];
+
+/// The [`KNOWN_EDITORS`] found on `path` (the `PATH` value); `terminal_ok` false leaves
+/// out the terminal editors (gitti has no terminal to give them).
+pub fn installed_editors(path: Option<&std::ffi::OsStr>, terminal_ok: bool) -> Vec<(&'static str, &'static str)> {
+    KNOWN_EDITORS
+        .iter()
+        .copied()
+        .filter(|(_, cmd)| terminal_ok || !is_terminal_editor(&[cmd.to_string()]))
+        .filter(|(_, cmd)| crate::terminal::find_on_path(cmd, path).is_some())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,5 +281,44 @@ mod tests {
         assert_eq!(os, [b"subl".to_vec(), b"/r/caf\xe9.txt:3".to_vec()]);
         let plain = Path::new("/r/a.txt");
         assert_eq!(os_argv(&editor_argv("nvim", plain, 1).unwrap(), plain), ["nvim", "+1", "/r/a.txt"]);
+    }
+
+    #[gitti_test::test]
+    fn effective_command_setting_then_visual_then_editor() {
+        let env = |visual: Option<&'static str>, editor: Option<&'static str>| {
+            move |k: &str| match k {
+                "VISUAL" => visual.map(String::from),
+                "EDITOR" => editor.map(String::from),
+                _ => None,
+            }
+        };
+        let e = effective("subl", &env(Some("vim"), None), false);
+        assert_eq!((e.command.as_str(), &e.source), ("subl", &Source::Setting));
+        // gitty: as git, $VISUAL first.
+        let e = effective("", &env(Some("vim"), Some("code -w")), true);
+        assert_eq!((e.command.as_str(), &e.source), ("vim", &Source::Env("VISUAL")));
+        assert_eq!(e.label(), "vim (from $VISUAL)");
+        // gitti: no terminal for vim, $EDITOR's GUI editor instead.
+        let e = effective("", &env(Some("vim"), Some("code -w")), false);
+        assert_eq!((e.command.as_str(), &e.source), ("code -w", &Source::Env("EDITOR")));
+        assert_eq!(e.skipped, Some(("VISUAL", "vim".to_string())));
+        // Only a terminal editor: the system default, saying why.
+        let e = effective("  ", &env(Some(""), Some("nano")), false);
+        assert_eq!(e.source, Source::System);
+        assert!(e.description().contains("$EDITOR (`nano`) is a terminal editor"), "{}", e.description());
+        let e = effective("", &env(None, None), true);
+        assert_eq!((e.label().as_str(), e.skipped), ("System default", None));
+    }
+
+    #[gitti_test::test]
+    fn installed_editors_found_on_path() {
+        let dir = tempfile::tempdir().unwrap();
+        for p in ["subl", "nvim"] {
+            let f = dir.path().join(if cfg!(windows) { format!("{p}.exe") } else { p.to_string() });
+            std::fs::write(&f, "").unwrap();
+        }
+        let path = dir.path().as_os_str();
+        assert_eq!(installed_editors(Some(path), true), [("subl", "subl"), ("Neovim", "nvim")]);
+        assert_eq!(installed_editors(Some(path), false), [("subl", "subl")]);
     }
 }

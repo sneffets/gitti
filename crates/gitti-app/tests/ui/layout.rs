@@ -43,6 +43,7 @@ pub fn main() {
         ("sidebar_worktrees_sweep", sidebar_worktrees_sweep),
         ("spell_marks", spell_marks),
         ("panes_restore_after_resize", panes_restore_after_resize),
+        ("panes_reset", panes_reset),
         ("panes_first_frame_after_resize", panes_first_frame_after_resize),
         ("panes_drag_edges", panes_drag_edges),
         ("sidebar_minimum_width", sidebar_minimum_width),
@@ -853,6 +854,41 @@ fn panes_restore_after_resize(ui: &mut Ui) {
         }
     }
     store::save_changed_settings(&stored, &unset);
+}
+
+/// View ▸ Reset Pane Sizes (also Settings ▸ History & Sidebar ▸ Pane sizes, gitty's
+/// palette): the stored fractions forgotten (shared with gitty) and the panes back at their
+/// default widths at once — no git.
+fn panes_reset(ui: &mut Ui) {
+    use gitti_core::store::{self, PaneLayout, load_settings};
+    let unset = PaneLayout::default();
+    let stored = PaneLayout { pane_sidebar: 0.2, pane_list: 0.3, pane_log: 0. };
+    store::save_changed_settings(&unset, &stored);
+    *ui = Ui::new(&ui.repo.clone(), 2000., 1100.);
+    ui.settle();
+    let widths = |ui: &mut Ui| -> Vec<f32> {
+        let p = ui.frame();
+        ["sidebar", "commit-list"]
+            .iter()
+            .map(|n| find(&p, n).map_or(0., |q| f32::from(q.bounds.size.width)))
+            .collect()
+    };
+    let before = widths(ui);
+    if (before[0] - 400.).abs() > 2. {
+        ui.fail(format!("stored panes not applied: {before:?}"));
+    }
+    let n = ui.n_git();
+    ui.step("action:gitti::ResetPaneSizes");
+    ui.settle();
+    ui.no_git_since(n, "Reset Pane Sizes");
+    let after = widths(ui);
+    if (after[0] - 400.).abs() < 2. || (after[1] - 600.).abs() < 2. {
+        ui.fail(format!("panes not reset: {before:?} → {after:?}"));
+    }
+    if load_settings::<PaneLayout>() != unset {
+        ui.fail(format!("stored sizes not forgotten: {:?}", load_settings::<PaneLayout>()));
+    }
+    ui.check("panes reset");
 }
 
 /// The first frame after a window resize already has the panes at their new sizes — the old

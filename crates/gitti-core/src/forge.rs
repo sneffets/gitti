@@ -448,12 +448,58 @@ pub fn remember_host(host: &str, entry: HostEntry) {
 
 /// Forgets what host `host` is: it is probed again when next used.
 pub fn forget_host(host: &str) {
+    // From the db: the other app may have learned a host meanwhile, which the write
+    // below must keep.
+    reload_hosts();
     with_hosts(|h| {
         if h.remove(&host.to_ascii_lowercase()).is_some() {
             crate::store::save_setting(HOSTS_KEY, h);
         }
     });
 }
+
+/// Drops this process's copy of the remembered hosts: the next read takes the db's.
+fn reload_hosts() {
+    let mut guard = HOSTS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(cache) = guard.as_mut() {
+        cache.hosts = None;
+    }
+}
+
+/// Every remembered self-hosted server (host, what it is), sorted by host — read from the
+/// db (gitty or gitti may have learned one since this process read them).
+pub fn known_hosts() -> Vec<(String, HostEntry)> {
+    reload_hosts();
+    let mut hosts: Vec<(String, HostEntry)> =
+        with_hosts(|h| h.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+    hosts.sort_by(|a, b| a.0.cmp(&b.0));
+    hosts
+}
+
+/// What a remembered server is, in words (Settings ▸ Known servers, gitty's Known
+/// Servers…): "GitLab at https://git.example.com — you said so".
+pub fn describe_host(entry: &HostEntry) -> String {
+    let what = match entry.forge {
+        Some(f) => format!("{} at {}", f.self_hosted_name(), entry.web),
+        None => format!("a plain git server without signing keys ({})", entry.web),
+    };
+    let how = if entry.chosen {
+        "you said so"
+    } else {
+        "found by asking the server"
+    };
+    format!("{what} — {how}")
+}
+
+/// What both apps say while no self-hosted server is known.
+pub const NO_KNOWN_HOSTS: &str = "No known servers yet. When \"Get Signing Keys from the Remote's \
+                                  Server…\" meets a self-hosted server, what it is (GitLab, Gitea, \
+                                  …) is found out or asked once and kept, for every repository, \
+                                  in gitti and gitty.";
+
+/// What Forget does with a known server, for the row / palette detail.
+pub const FORGET_HOST_EFFECT: &str = "Forget it and the next \"Get Signing Keys from the Remote's \
+                                       Server…\" asks the server (or you) again.";
 
 /// A web address the user typed: `https://` added when the scheme is missing, the slash
 /// at the end dropped; `None` when it is no http(s) address with a host.
@@ -1249,4 +1295,34 @@ pub fn pct(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod known_host_tests {
+    use super::*;
+
+    #[gitti_test::test]
+    fn a_known_server_in_words() {
+        let gitlab = HostEntry {
+            forge: Some(Forge::GitLab),
+            web: "https://git.example.com".into(),
+            chosen: true,
+        };
+        assert_eq!(describe_host(&gitlab), "GitLab at https://git.example.com — you said so");
+        let plain = HostEntry {
+            forge: None,
+            web: "https://code.example.com".into(),
+            chosen: false,
+        };
+        assert_eq!(
+            describe_host(&plain),
+            "a plain git server without signing keys (https://code.example.com) — found by \
+             asking the server"
+        );
+        let ghe = HostEntry {
+            forge: Some(Forge::GitHub),
+            ..plain
+        };
+        assert!(describe_host(&ghe).starts_with("GitHub Enterprise at"));
+    }
 }

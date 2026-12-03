@@ -73,6 +73,8 @@ impl GittiApp {
             ignore_whitespace: self.settings.ignore_whitespace,
             topo_order: self.settings.topo_order,
             diff_context: self.settings.diff_context,
+            syntax_highlight: self.settings.syntax_highlight,
+            merge_single_view: self.settings.merge_single_view,
             ui_font: self.settings.ui_font_size,
             diff_font: self.settings.diff_font_size,
             amend: self.amend,

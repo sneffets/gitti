@@ -43,6 +43,19 @@ impl Default for DiffOptions {
 }
 
 impl DiffOptions {
+    /// The most context lines either app shows (the shared setting `diff_context`). Past
+    /// it a diff is mostly unchanged lines: "show more lines" reveals 20 more per gap
+    /// (`context::STEP`) and "Show Whole File" all of them, where they are wanted, without
+    /// making every hunk of every file that long.
+    pub const MAX_CONTEXT: u32 = crate::context::STEP;
+
+    /// `current` (a stored value, maybe from an older version without the limit) moved by
+    /// `delta` context lines, kept within `0..=MAX_CONTEXT` — the More / Fewer Context Lines
+    /// step of both apps.
+    pub fn step_context(current: u32, delta: i32) -> u32 {
+        (current.min(Self::MAX_CONTEXT) as i64 + delta as i64).clamp(0, Self::MAX_CONTEXT as i64) as u32
+    }
+
     /// Extra `git diff` arguments. `min_context` keeps at least that much context (partial
     /// staging patches need context lines to apply without `--unidiff-zero`).
     ///
@@ -51,7 +64,10 @@ impl DiffOptions {
     /// `diff.mnemonicPrefix`, `diff.srcPrefix` …), colour. See `git_cli::PINNED_READ_CONFIG`.
     pub(crate) fn args(&self, min_context: u32) -> Vec<String> {
         let mut a: Vec<String> = PINNED_DIFF_ARGS.iter().map(|s| s.to_string()).collect();
-        a.push(format!("-U{}", self.context_lines.max(min_context)));
+        a.push(format!(
+            "-U{}",
+            self.context_lines.min(Self::MAX_CONTEXT).max(min_context)
+        ));
         if self.ignore_whitespace {
             a.push("-w".into());
         }
@@ -2100,4 +2116,30 @@ fn file_diff_bytes_mode(path: &str, data: &[u8], mode: &str, deleted: bool, hash
         out.extend_from_slice(b"\n\\ No newline at end of file\n");
     }
     out
+}
+
+#[cfg(test)]
+mod context_limit_tests {
+    use super::DiffOptions;
+
+    /// Both apps step the shared `diff_context` through this one limit.
+    #[gitti_test::test]
+    fn context_steps_stay_within_the_limit() {
+        assert_eq!(DiffOptions::step_context(3, 1), 4);
+        assert_eq!(DiffOptions::step_context(0, -1), 0);
+        assert_eq!(DiffOptions::step_context(DiffOptions::MAX_CONTEXT, 1), DiffOptions::MAX_CONTEXT);
+        // A value stored by an older version (gitty allowed 50) steps from the limit.
+        assert_eq!(DiffOptions::step_context(40, -1), DiffOptions::MAX_CONTEXT - 1);
+        // And is shown with at most the limit.
+        let o = DiffOptions {
+            ignore_whitespace: false,
+            context_lines: 40,
+        };
+        assert!(o.args(1).contains(&format!("-U{}", DiffOptions::MAX_CONTEXT)));
+        let o = DiffOptions {
+            ignore_whitespace: false,
+            context_lines: 0,
+        };
+        assert!(o.args(1).contains(&"-U1".to_string()));
+    }
 }

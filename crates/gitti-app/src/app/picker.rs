@@ -643,9 +643,10 @@ impl GittiApp {
                     "Toggle Syntax Highlighting ({})",
                     on_off(s.syntax_highlight)
                 ),
-                "",
+                k(&crate::ToggleSyntax),
                 |t, _, cx| t.toggle_syntax(cx),
-            ),
+            )
+            .act(&crate::ToggleSyntax),
             item(
                 format!("Toggle Spell Checking ({})", on_off(s.spell_check)),
                 "",
@@ -734,6 +735,7 @@ impl GittiApp {
         items.extend(self.scheme_palette_items(cx.palette().appearance));
         items.extend(self.branch_palette_items());
         items.extend(self.worktree_palette_items());
+        items.extend(self.settings_memory_palette_items());
         items.extend(self.submodule_palette_items());
         items.extend(self.subtree_palette_items());
         items.extend(self.signers_palette_items());

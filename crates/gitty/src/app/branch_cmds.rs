@@ -46,6 +46,13 @@ impl BranchState {
 }
 
 impl App {
+    /// The pins changed in the store (Remembered for This Repository ▸ Unpin All): read
+    /// again with the next sort.
+    pub(super) fn reload_pins(&mut self) {
+        self.branches.pins_loaded = false;
+        self.rebuild_sidebar();
+    }
+
     /// Sorts the branches again (called by `rebuild_sidebar`).
     pub(super) fn update_branch_order(&mut self) {
         if !self.branches.pins_loaded {

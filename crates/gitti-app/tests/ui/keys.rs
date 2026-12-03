@@ -78,6 +78,8 @@ pub fn main() {
         ("theme_choice", theme_choice),
         ("scheme_choice", scheme_choice),
         ("settings_list_choices", settings_list_choices),
+        ("settings_env_notes", settings_env_notes),
+        ("settings_remembered", settings_remembered),
         ("theme_menu", theme_menu),
     ];
     common::run(tests, |name| {
@@ -1324,6 +1326,19 @@ fn view_keys(ui: &mut Ui) {
         let was = ui.ui_state().wrap_lines;
         k0(ui, key, "wrap toggled", |s| s.wrap_lines != was);
     }
+    // ⇧Y (shared with gitty) and View ▸ Syntax Highlighting in Diffs.
+    for key in ["shift-y", "action:gitti::ToggleSyntax"] {
+        let was = ui.ui_state().syntax_highlight;
+        let now = if let Some(action) = key.strip_prefix("action:") {
+            ui.step(&format!("action:{action}"));
+            ui.ui_state()
+        } else {
+            k0(ui, key, "syntax highlighting toggled", |s| s.syntax_highlight != was)
+        };
+        if now.syntax_highlight == was {
+            ui.fail(format!("`{key}`: syntax highlighting not toggled"));
+        }
+    }
     let f0_lines = |s: &UiState| s.rows.iter().any(|r| r.starts_with("line Unstaged f0.txt"));
     if !f0_lines(&ui.ui_state()) {
         ui.fail("the whitespace change of f0.txt is not shown".into());
@@ -1598,7 +1613,26 @@ fn merge_editor_keys(ui: &mut Ui) {
         if first.single != single {
             ui.fail(format!("merge `{k}`: single view {}, expected {single}", first.single));
         }
+        // The main window's copy follows (Settings ▸ Diff shows it).
+        if ui.ui_state().merge_single_view != single {
+            ui.fail(format!("merge `{k}`: the main window still has the old single view"));
+        }
     }
+    // Settings ▸ Diff ▸ Merge editor: show only the result — saved, and the open merge
+    // editor follows.
+    ui.step("settings:diff");
+    for single in [true, false] {
+        ui.click_setting("setting:sw-merge-single");
+        let saved = gitti_core::store::load_settings::<gitti_core::store::SharedSettings>()
+            .merge_single_view;
+        let shown = merge(ui).single;
+        if saved != single || shown != single {
+            ui.fail(format!(
+                "Settings merge single: saved {saved}, merge editor {shown}, expected {single}"
+            ));
+        }
+    }
+    ui.step("key:escape");
     ui.cx.update(testing::merge_focus_top);
     key(ui, "1");
     key(ui, "secondary-s");
@@ -2472,9 +2506,9 @@ fn text_antialiasing(ui: &mut Ui) {
     ui.step("settings:appearance");
     let probes = ui.frame();
     if cfg!(target_os = "macos") {
-        if find(&probes, "text-aa-macos").is_none() || find(&probes, "text-aa-grayscale").is_some()
-        {
-            ui.fail("macOS: expected the grayscale note, no mode chips".into());
+        // Always grayscale there: nothing to choose, no row.
+        if probes.iter().any(|q| q.name.starts_with("text-aa-")) {
+            ui.fail("macOS: a text edge smoothing row, though there is nothing to choose".into());
         }
         return;
     }
@@ -2587,6 +2621,72 @@ fn settings_list_choices(ui: &mut Ui) {
         if got != want {
             ui.fail(format!("{chip}: saved {got:?}, expected {want:?}"));
         }
+    }
+    ui.step("key:escape");
+}
+
+/// Settings ▸ Editor & Tools: an environment variable that overrides spell checking says
+/// so under its row (as GITTI_TERMINAL under the Terminal row); without it, no note.
+fn settings_env_notes(ui: &mut Ui) {
+    // (Laid out, maybe below the fold.)
+    let visible = |ui: &mut Ui| find(&ui.frame(), "setting:spell-env").is_some();
+    for (var, value) in [("GITTI_SPELL", "off"), ("GITTI_SPELL_LANGS", "en,de")] {
+        // SAFETY: the scenarios run one after the other on this thread; nothing else reads
+        // the environment meanwhile.
+        unsafe { std::env::set_var(var, value) };
+        ui.step("settings:editor");
+        let shown = visible(ui);
+        ui.step("key:escape");
+        unsafe { std::env::remove_var(var) };
+        if !shown {
+            ui.fail(format!("{var}={value}: no note under Spell checking"));
+        }
+    }
+    ui.step("settings:editor");
+    if visible(ui) {
+        ui.fail("a spell checking environment note without the variable".into());
+    }
+    ui.step("key:escape");
+}
+
+/// Settings ▸ Git Config & Identity lists what is remembered for this repository and the
+/// known servers, each with what it does and a Forget that takes it back — no git.
+fn settings_remembered(ui: &mut Ui) {
+    use gitti_core::forge::{Forge, HostEntry, host_entry, remember_host};
+    let w = ui.workdir();
+    gitti_core::pull::save_strategy(&w, gitti_core::pull::PullStrategy::Rebase);
+    gitti_core::commit_message::save_sign_off(&w, true);
+    let host = "git.example.com";
+    remember_host(
+        host,
+        HostEntry { forge: Some(Forge::GitLab), web: "https://git.example.com".into(), chosen: true },
+    );
+    ui.step("settings:git config");
+    for probe in ["forget-pullstrategy", "forget-signoff", "forget-host-0"] {
+        if find(&ui.frame(), probe).is_none() {
+            ui.fail(format!("Settings ▸ Git Config: no {probe}"));
+        }
+    }
+    let n = ui.n_git();
+    for probe in ["forget-pullstrategy", "forget-signoff", "forget-host-0"] {
+        ui.click_setting(probe);
+        if find(&ui.frame(), probe).is_some() {
+            ui.fail(format!("{probe}: still listed after Forget"));
+        }
+    }
+    ui.no_git_since(n, "Settings Forget");
+    if gitti_core::pull::saved_strategy(&w).is_some() {
+        ui.fail("pull strategy not forgotten".into());
+    }
+    if gitti_core::commit_message::load_sign_off(&w) {
+        ui.fail("sign off still on".into());
+    }
+    if host_entry(host).is_some() {
+        ui.fail("known server not forgotten".into());
+    }
+    let status = ui.status().map(|s| s.0).unwrap_or_default();
+    if !status.contains(host) {
+        ui.fail(format!("status after Forget: {status:?}"));
     }
     ui.step("key:escape");
 }

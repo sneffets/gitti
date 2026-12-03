@@ -1041,3 +1041,47 @@ fn colour_scheme_from_the_palette_is_shared() {
     let out = gitty_env(d, config.path(), "120x12", &env, "cells:3");
     assert!(out.contains(nord), "stored: {out}");
 }
+
+/// ⇧Y (shared with gitti, which also has it in the View menu) turns syntax highlighting
+/// off and on again, saved for the next start (and gitti) — no git.
+#[gitti_test::test]
+fn syntax_key_toggles_and_is_saved() {
+    let dir = fixture(&[("a.rs", "fn a() {}\n")], &[("a.rs", "fn b() {}\n")]);
+    let config = tempfile::tempdir().unwrap();
+    let out = gitty_with(dir.path(), config.path(), "120x30", "cmds;key:Y;state;cmds");
+    let st = states(&out);
+    assert!(st[0].contains("Syntax highlighting off"), "{out}");
+    assert!(cmds(&out)[1].is_empty(), "no git: {out}");
+    let out = gitty_with(dir.path(), config.path(), "120x30", "press:ctrl-p;items;press:esc;key:Y;state");
+    assert!(items(&out).contains(&"Syntax Highlighting: off"), "saved: {out}");
+    assert!(states(&out)[0].contains("Syntax highlighting on"), "{out}");
+}
+
+/// "Save Git Log to Disk" (palette; gitti: Settings ▸ Git Command Log ▸ Save log to disk)
+/// is shared and honoured: while off, a change gitty makes (stage all) is not written to
+/// the log file; on again, the next one (unstage all) is.
+#[gitti_test::test]
+fn save_log_to_disk_is_honoured() {
+    let dir = fixture(&[("a.txt", "a\n")], &[("a.txt", "b\n")]);
+    let config = tempfile::tempdir().unwrap();
+    let toggle = format!("press:ctrl-p;{}press:enter;state;", presses("save git log"));
+    let out = gitty_with(
+        dir.path(),
+        config.path(),
+        "120x30",
+        &format!("{toggle}key:S;wait;{toggle}key:U;wait;state"),
+    );
+    let st = states(&out);
+    assert!(st[0].contains("no longer saved to disk"), "{out}");
+    assert!(st[1].contains("saved to disk again"), "{out}");
+    assert!(st[2].contains("unstaged") || st[2].contains("Unstage"), "{out}");
+    let log: String = std::fs::read_dir(config.path().join("logs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+        .map(|e| std::fs::read_to_string(e.path()).unwrap_or_default())
+        .collect();
+    assert!(!log.contains("\"add\""), "stage all written while off: {log}");
+    assert!(!log.is_empty(), "unstage all not written while on: {out}");
+}

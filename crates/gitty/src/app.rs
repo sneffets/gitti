@@ -78,6 +78,9 @@ mod stash_cmds;
 mod submodules;
 mod subtrees;
 mod terminal;
+mod editor_choice;
+mod remembered;
+mod settings_list;
 mod unavailable;
 mod versions;
 mod view_anchor;
@@ -567,6 +570,11 @@ pub struct App {
     pub keys_job: bool,
     /// The shared setting `terminal_command` ("Open in Terminal"; `app/terminal.rs`).
     pub terminal_command: String,
+    /// The shared setting `persist_git_log`: the command log mirrored to the same file per
+    /// repository as gitti's, so both show each other's commands (`apply_log_persistence`).
+    pub persist_log: bool,
+    /// The shared setting `editor_command` ("Open in Editor"; `app/editor_choice.rs`).
+    pub editor_command: String,
     /// A terminal is being started (detection, macOS `open`).
     pub terminal_job: bool,
     pub rows: Vec<DiffRow>,
@@ -896,6 +904,8 @@ impl App {
             signers_offer: None,
             keys_job: false,
             terminal_command: settings.terminal_command.clone(),
+            persist_log: settings.persist_git_log,
+            editor_command: settings.editor_command.clone(),
             terminal_job: false,
             prefetching: Default::default(),
             last_shown_row: 0,
@@ -959,7 +969,7 @@ impl App {
             trust_offered: false,
             opts: ViewOpts {
                 ignore_whitespace: settings.ignore_whitespace,
-                context: settings.diff_context,
+                context: settings.diff_context.min(gitti_core::repo::DiffOptions::MAX_CONTEXT),
                 topo: settings.topo_order,
                 wrap: settings.wrap_lines,
                 syntax: settings.syntax_highlight,
@@ -1037,7 +1047,8 @@ impl App {
             diff_context: self.opts.context,
             show_git_log: self.show_log,
             log_show_reads: self.log_reads,
-            editor_command: self.settings.editor_command.clone(),
+            persist_git_log: self.persist_log,
+            editor_command: self.editor_command.clone(),
             syntax_highlight: self.opts.syntax,
             merge_single_view: self.merge_single,
             terminal_command: self.terminal_command.clone(),
@@ -1073,7 +1084,7 @@ impl App {
             return;
         }
         let diffs_changed = loaded.ignore_whitespace != self.opts.ignore_whitespace
-            || loaded.diff_context != self.opts.context;
+            || loaded.diff_context.min(gitti_core::repo::DiffOptions::MAX_CONTEXT) != self.opts.context;
         let order_changed = loaded.topo_order != self.opts.topo;
         let wrap_changed = loaded.wrap_lines != self.opts.wrap;
         let syntax_changed = loaded.syntax_highlight != self.opts.syntax;
@@ -1096,7 +1107,7 @@ impl App {
     fn apply_settings(&mut self, s: &SharedSettings) {
         self.opts = ViewOpts {
             ignore_whitespace: s.ignore_whitespace,
-            context: s.diff_context,
+            context: s.diff_context.min(gitti_core::repo::DiffOptions::MAX_CONTEXT),
             topo: s.topo_order,
             wrap: s.wrap_lines,
             syntax: s.syntax_highlight,
@@ -1127,6 +1138,32 @@ impl App {
         self.log_reads = s.log_show_reads;
         self.merge_single = s.merge_single_view;
         self.terminal_command = s.terminal_command.clone();
+        self.editor_command = s.editor_command.clone();
+        if self.persist_log != s.persist_git_log {
+            self.persist_log = s.persist_git_log;
+            self.apply_log_persistence();
+        }
+    }
+
+    /// Mirrors the command log to its file (shared with gitti) or stops, as the setting
+    /// "Save log to disk" says.
+    pub fn apply_log_persistence(&self) {
+        let path = self
+            .persist_log
+            .then(|| gitti_core::paths::log_file_for(self.repo.workdir()))
+            .flatten();
+        self.repo.command_log().set_file(path);
+    }
+
+    /// Palette "Save Git Log to Disk" (shared with gitti's Settings ▸ Git Command Log).
+    pub fn toggle_persist_log(&mut self) {
+        self.persist_log = !self.persist_log;
+        self.apply_log_persistence();
+        self.set_info(if self.persist_log {
+            "Git command log: saved to disk again (one file per repository, shared with gitti)"
+        } else {
+            "Git command log: no longer saved to disk; the file written so far stays"
+        });
     }
 
     fn handle_msg(&mut self, msg: Msg) {
@@ -4382,10 +4419,13 @@ impl App {
             })
             .same_as('w', Command::ToggleWrap),
         );
-        items.push(MenuItem::new(
-            format!("Syntax Highlighting: {}", on_off(self.opts.syntax)),
-            |app| app.toggle_syntax(),
-        ));
+        items.push(
+            MenuItem::new(
+                format!("Syntax Highlighting: {}", on_off(self.opts.syntax)),
+                |app| app.toggle_syntax(),
+            )
+            .same_as('Y', Command::ToggleSyntax),
+        );
         if self.compare.mode.is_some() {
             items.push(MenuItem::separator());
             items.extend(self.compare_menu_items());
@@ -4426,7 +4466,7 @@ impl App {
             PickItem::cmd("Toggle Git Command Log", KC::ToggleGitLog, |app: &mut App| {
                 app.toggle_log()
             }),
-            PickItem::new("Toggle Queries in Git Log", "", |app: &mut App| {
+            PickItem::new("Toggle Queries in Git Log", "also list read-only commands", |app: &mut App| {
                 app.log_reads = !app.log_reads
             }),
             PickItem::cmd(
@@ -4439,9 +4479,9 @@ impl App {
                 KC::ToggleWrap,
                 |app: &mut App| app.toggle_wrap(),
             ),
-            PickItem::new(
+            PickItem::cmd(
                 format!("Syntax Highlighting: {}", on_off(self.opts.syntax)),
-                "",
+                KC::ToggleSyntax,
                 |app: &mut App| app.toggle_syntax(),
             ),
             PickItem::cmd(
@@ -4555,6 +4595,12 @@ impl App {
                 KC::ToggleSidebar,
                 |app: &mut App| app.toggle_sidebar(),
             ),
+            // (Below the first page: the view toggles come first.)
+            PickItem::new(
+                format!("Save Git Log to Disk: {}", on_off(self.persist_log)),
+                "one file per repository, shared with gitti",
+                |app: &mut App| app.toggle_persist_log(),
+            ),
             PickItem::new("Quit", "", |app: &mut App| app.request_quit())
                 .keys(format!("q / {}", gitti_core::palette::command_keys(KC::Quit))),
             // The file list, also in gitti's View menu.
@@ -4576,6 +4622,9 @@ impl App {
         items.extend(self.ext_tool_palette_items());
         items.extend(self.version_palette_items());
         items.extend(self.terminal_palette_items());
+        items.push(self.editor_palette_item());
+        items.extend(self.remembered_palette_items());
+        items.push(self.settings_palette_item());
         items.extend(self.submodule_palette_items());
         items.extend(self.lfs_palette_items());
         items.extend(self.lfs_download_palette_items());
@@ -4676,6 +4725,11 @@ impl App {
     pub fn toggle_syntax(&mut self) {
         self.opts.syntax = !self.opts.syntax;
         self.schedule_highlight();
+        self.set_info(if self.opts.syntax {
+            "Syntax highlighting on"
+        } else {
+            "Syntax highlighting off"
+        });
     }
 
     /// Shows `theme` (with the terminal's background for Auto) in `color_scheme`; the
@@ -4734,7 +4788,7 @@ impl App {
     }
 
     pub fn change_context(&mut self, delta: i32) {
-        self.opts.context = (self.opts.context as i32 + delta).clamp(0, 50) as u32;
+        self.opts.context = gitti_core::repo::DiffOptions::step_context(self.opts.context, delta);
         self.set_info(format!("Context lines: {}", self.opts.context));
         self.keep_view_anchor();
         self.reload_diffs();
@@ -4852,19 +4906,6 @@ impl App {
             },
             Err(e) => self.set_error(format!("{e:#}")),
         }
-    }
-
-    /// The editor command: the setting `editor_command`, else `$VISUAL` / `$EDITOR`;
-    /// empty: none set (the system default application opens files then).
-    pub fn editor_template(&self) -> String {
-        let template = self.settings.editor_command.clone();
-        if !template.trim().is_empty() {
-            return template;
-        }
-        // A set but empty `$VISUAL` counts as unset (`VISUAL= gitty` must not hide
-        // `$EDITOR` behind the system default application).
-        let var = |name| std::env::var(name).ok().filter(|v: &String| !v.trim().is_empty());
-        var("VISUAL").or_else(|| var("EDITOR")).unwrap_or_default()
     }
 
     /// A terminal editor (`run_in_terminal`, run by the main loop — or the script runner)

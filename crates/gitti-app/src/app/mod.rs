@@ -55,6 +55,7 @@ mod repo_stats;
 mod script_scroll;
 mod shallow_ui;
 mod settings_view;
+mod settings_memory;
 mod sidebar;
 mod signers;
 mod stash_ui;
@@ -116,13 +117,13 @@ use crate::{
     CmdHistoryNext, CmdHistoryPrev, CommandPalette, Commit, Fetch, FocusCommitList, FocusMessage,
     ModalCancel, OpenSettings, PickerDown, PickerUp, Pull, Push, Refresh, ResetZoom, RunGitCommand,
     CopySelection, OpenInEditor, SelectNext, SelectPrev, StageSelection, StashChanges, SwitchBranch, ToggleGitLog, ToggleOrder,
-    ToggleWhitespace, ToggleWrap, UnstageSelection, ZoomDiffIn, ZoomDiffOut, ZoomIn, ZoomOut,
+    ToggleSyntax, ToggleWhitespace, ToggleWrap, UnstageSelection, ZoomDiffIn, ZoomDiffOut, ZoomIn, ZoomOut,
 };
 
 pub use change_search::ChangeSearchState;
 pub use reflog::ReflogState;
 pub use modal::AskRequest;
-pub use settings_view::{ShortcutLine, shortcut_lines};
+pub use settings_view::{SettingsEpoch, ShortcutLine, announce_settings_change, shortcut_lines};
 pub use repo_actions::AppEvent;
 pub use submodules::RetryUpdate;
 pub use spell_ui::SpellTarget;
@@ -149,19 +150,22 @@ pub(crate) fn text_input(state: &Entity<InputState>, s: &Settings) -> Input {
     Styled::h(input, px(line + 12.))
 }
 
-/// Starts the user's editor on `file` at `line` (gitti is no terminal: a bare terminal
-/// editor like `nvim` needs a terminal wrapper in the command).
+/// Starts the user's editor on `file` at `line`: the setting `template`, else `$VISUAL` /
+/// `$EDITOR` when they name an editor with a window, else the system's default app
+/// (`gitti_core::editor::effective`, as gitty). gitti is no terminal: a terminal editor in
+/// the setting needs a terminal wrapper in the command.
 pub(crate) fn open_editor(
     template: &str,
     file: &std::path::Path,
     line: u32,
     workdir: &std::path::Path,
 ) -> anyhow::Result<()> {
-    let argv = gitti_core::editor::editor_argv(template, file, line)?;
+    let template = gitti_core::editor::effective_now(template, false).command;
+    let argv = gitti_core::editor::editor_argv(&template, file, line)?;
     if gitti_core::editor::is_terminal_editor(&argv) {
         anyhow::bail!(
             "{} runs in a terminal — set the editor command to open one, e.g. \
-             `ghostty -e {} +{{line}} {{file}}` (Settings → Diff → Editor)",
+             `ghostty -e {} +{{line}} {{file}}` (Settings ▸ Editor & Tools ▸ Editor)",
             argv[0],
             argv[0]
         );
@@ -466,6 +470,8 @@ pub struct GittiApp {
     cmd_history_pos: Option<usize>,
     settings_open: bool,
     settings_section: settings_view::Section,
+    /// What Settings lists of the remembered choices and known servers (`settings_memory`).
+    settings_memory: settings_memory::SettingsMemory,
     settings_focus: FocusHandle,
     /// The settings content (scrolled by the list / scroll keys too).
     settings_scroll: ScrollHandle,
@@ -669,6 +675,9 @@ impl GittiApp {
         // The worktree marks of every tab (`tab_marks.rs`): redraw when any changed; this
         // tab's own entry goes when it closes (it stays as it was until read again).
         cx.observe_global::<tab_marks::SharedMarks>(|_, cx| cx.notify()).detach();
+        // The merge editor (or a Settings row) changed a saved setting.
+        cx.observe_global::<settings_view::SettingsEpoch>(|this, cx| this.reload_settings(cx))
+            .detach();
         let owner = cx.entity_id().as_u64();
         cx.on_release(move |_, cx| {
             if cx.has_global::<tab_marks::SharedMarks>() {
@@ -817,6 +826,7 @@ impl GittiApp {
             cmd_history_pos: None,
             settings_open: false,
             settings_section: Default::default(),
+            settings_memory: Default::default(),
             settings_focus: cx.focus_handle(),
             settings_scroll: ScrollHandle::new(),
             nav_candidates: Vec::new(),
@@ -3168,6 +3178,10 @@ impl GittiApp {
         }
     }
 
+    fn on_toggle_syntax(&mut self, _: &ToggleSyntax, _: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_syntax(cx);
+    }
+
     fn on_toggle_wrap(&mut self, _: &ToggleWrap, _: &mut Window, cx: &mut Context<Self>) {
         self.toggle_wrap(cx);
     }
@@ -3306,6 +3320,11 @@ impl GittiApp {
     pub(super) fn toggle_syntax(&mut self, cx: &mut Context<Self>) {
         self.update_settings(cx, |s| s.syntax_highlight = !s.syntax_highlight);
         self.schedule_highlight(cx);
+        self.set_info(if self.settings.syntax_highlight {
+            "Syntax highlighting on"
+        } else {
+            "Syntax highlighting off"
+        });
     }
 
     pub(super) fn toggle_wrap(&mut self, cx: &mut Context<Self>) {
@@ -3962,6 +3981,7 @@ impl Render for GittiApp {
             .on_action(cx.listener(Self::on_picker_down))
             .on_action(cx.listener(Self::on_toggle_git_log))
             .on_action(cx.listener(Self::on_toggle_wrap))
+            .on_action(cx.listener(Self::on_toggle_syntax))
             .on_action(cx.listener(Self::on_toggle_whitespace))
             .on_action(cx.listener(Self::on_run_git_command))
             .on_action(cx.listener(Self::on_open_settings))
@@ -3985,6 +4005,7 @@ impl Render for GittiApp {
         let root = self.theme_actions(root, cx);
         let root = self.branch_list_actions(root, cx);
         let root = self.worktree_actions(root, cx);
+        let root = self.settings_memory_actions(root, cx);
         let root = self.submodule_actions(root, cx);
         let root = self.subtree_actions(root, cx);
         let root = self.custom_command_actions(root, cx);

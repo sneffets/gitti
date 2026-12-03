@@ -3799,6 +3799,7 @@ fn draw_modal(f: &mut Frame, screen: Rect, app: &mut App, p: &Palette) {
             note,
             search,
             graph,
+            describe,
             ..
         } => {
             let h = (screen.height * 2 / 3).clamp(8, 24);
@@ -3833,16 +3834,20 @@ fn draw_modal(f: &mut Frame, screen: Rect, app: &mut App, p: &Palette) {
                 vec![Span::styled(query.text(), Style::new().fg(p.text_strong))],
             );
             cursor = Some((input.x + 3 + query.cursor().1 as u16, input.y));
-            // What was searched / a hint (search pickers), up to three lines.
-            let note_lines = note
-                .as_deref()
+            // What was searched / a hint (search pickers), up to three lines; a described
+            // picker: what the entry under the cursor does.
+            const DESCRIBED_LINES: usize = 5;
+            let selected_hint = filtered.get(*sel).map(|&i| items[i].hint.as_str());
+            let note_text = if *describe { selected_hint.or(note.as_deref()) } else { note.as_deref() };
+            let note_lines = note_text
                 .map(|n| {
                     let mut l = word_wrap(n, inner.width.saturating_sub(2) as usize);
-                    l.truncate(3);
+                    l.truncate(if *describe { DESCRIBED_LINES } else { 3 });
                     l
                 })
                 .unwrap_or_default();
-            let note_h = note_lines.len() as u16;
+            // A described picker keeps its lines, so the list doesn't jump with the cursor.
+            let note_h = if *describe { DESCRIBED_LINES as u16 } else { note_lines.len() as u16 };
             for (i, line) in note_lines.into_iter().enumerate() {
                 put(
                     buf,
@@ -3893,7 +3898,7 @@ fn draw_modal(f: &mut Frame, screen: Rect, app: &mut App, p: &Palette) {
                 // fainter than the keys.
                 let hint = width(&it.hint);
                 let dot_w = if it.lane.is_some() { 2 } else { 0 };
-                let (label_w, hint_w) = if it.hint.is_empty() {
+                let (label_w, hint_w) = if it.hint.is_empty() || *describe {
                     (avail, 0)
                 } else if *search {
                     let h = hint.min(avail);

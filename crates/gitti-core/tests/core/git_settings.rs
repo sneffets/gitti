@@ -52,13 +52,13 @@ fn write_and_unset_per_scope() {
     assert!(std::fs::read_to_string(&global).unwrap().contains("tool = kdiff3"));
     repo.write_git_setting(ConfigScope::Global, "mergetool.keepBackup", "false").unwrap();
 
-    let local = repo.git_settings(ConfigScope::Local);
+    let local = repo.git_settings(ConfigScope::Local, Some("main"));
     assert_eq!(local.file, ".git/config");
     let d = local.get("diff.tool").unwrap();
     assert_eq!((d.this.as_deref(), d.other.as_deref()), (Some("meld"), Some("kdiff3")));
     let k = local.get("mergetool.keepBackup").unwrap();
     assert_eq!((k.this.as_deref(), k.other.as_deref()), (None, Some("false")));
-    let g = repo.git_settings(ConfigScope::Global);
+    let g = repo.git_settings(ConfigScope::Global, Some("main"));
     assert_eq!(g.get("diff.tool").unwrap().this.as_deref(), Some("kdiff3"));
     assert_eq!(g.get("diff.tool").unwrap().other.as_deref(), Some("meld"));
 
