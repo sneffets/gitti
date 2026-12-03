@@ -731,6 +731,7 @@ impl GittiApp {
         items.extend(self.commit_box_palette_items());
         items.extend(self.list_layout_palette_items());
         items.extend(self.theme_palette_items());
+        items.extend(self.scheme_palette_items(cx.palette().appearance));
         items.extend(self.branch_palette_items());
         items.extend(self.worktree_palette_items());
         items.extend(self.submodule_palette_items());

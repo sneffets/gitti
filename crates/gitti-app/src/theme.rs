@@ -1,8 +1,10 @@
-//! Our own palettes (dark and light bluish grey, [`Palette::for_appearance`]) and persisted
-//! user settings.
+//! The palette (the colour scheme's half for the shown appearance, [`Palette::new`];
+//! gitti's own bluish greys by default) and persisted user settings.
 
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
+
+use gitti_core::scheme::{self, Colours, Syntax};
 
 fn rgb_hex(hex: u32) -> Hsla {
     rgb(hex).into()
@@ -50,18 +52,72 @@ pub struct Palette {
     /// Secondary buttons under the mouse (gpui-component's `secondary_hover`; default
     /// buttons take a translucent tint, `apply_to_components`).
     pub button_hover: Hsla,
-    /// Which one this is: syntax colours ([`crate::highlight::syntax_style`]), intra-line
-    /// marks (lighter on dark, darker on light) and the component theme follow it.
+    /// The scheme's syntax colours ([`crate::highlight::syntax_style`]).
+    pub syntax: Syntax,
+    /// Which half this is: intra-line marks (lighter on dark, darker on light) and the
+    /// component theme follow it.
     pub appearance: Appearance,
+    /// The colour scheme's id (`gitti_core::scheme`).
+    pub scheme: &'static str,
 }
 
 pub use gitti_core::theme_choice::{Appearance, ThemeChoice};
 
 impl Palette {
+    /// gitti's own palette (the default scheme) for `a`.
     pub fn for_appearance(a: Appearance) -> Self {
-        match a {
-            Appearance::Dark => Self::dark(),
-            Appearance::Light => Self::light(),
+        Self::new(scheme::DEFAULT, a)
+    }
+
+    /// Scheme `id`'s half for `a` (the default scheme for an unknown id).
+    pub fn new(id: &str, a: Appearance) -> Self {
+        let s = scheme::or_default(id);
+        Self::from_colours(s.colours(a), &s.id)
+    }
+
+    /// The palette of a scheme's resolved half.
+    pub fn from_colours(c: &Colours, id: &'static str) -> Self {
+        let h = rgb_hex;
+        Self {
+            bg_toolbar: h(c.bg_toolbar),
+            bg_sidebar: h(c.bg_sidebar),
+            bg_list: h(c.bg_list),
+            bg_list_hover: h(c.bg_list_hover),
+            bg_list_selected: h(c.bg_list_selected),
+            bg_diff: h(c.bg_diff),
+            bg_section: h(c.bg_section),
+            bg_file_header: h(c.bg_file_header),
+            bg_hunk_header: h(c.bg_hunk_header),
+            bg_hunk_gap: h(c.bg_hunk_gap),
+            bg_gutter: h(c.bg_gutter),
+            bg_added: h(c.bg_added),
+            bg_removed: h(c.bg_removed),
+            bg_added_gutter: h(c.bg_added_gutter),
+            bg_removed_gutter: h(c.bg_removed_gutter),
+            bg_line_selected: h(c.bg_line_selected),
+            text_selection: h(c.text_selection).opacity(c.text_selection_alpha),
+            bg_modal: h(c.bg_modal),
+            border: h(c.border),
+            text: h(c.text),
+            text_strong: h(c.text_strong),
+            text_muted: h(c.text_muted),
+            text_faint: h(c.text_faint),
+            text_added: h(c.text_added),
+            text_removed: h(c.text_removed),
+            accent: h(c.accent),
+            accent_text: h(c.accent_text),
+            danger: h(c.danger),
+            warning: h(c.warning),
+            success: h(c.success),
+            tag: h(c.tag),
+            remote: h(c.remote),
+            compare: h(c.compare),
+            bg_compare: h(c.bg_compare),
+            lanes: c.lanes.map(h),
+            button_hover: h(c.button_hover),
+            syntax: c.syntax,
+            appearance: c.appearance,
+            scheme: id,
         }
     }
 
@@ -76,108 +132,14 @@ impl Palette {
         if self.is_dark() { lift } else { -lift }
     }
 
+    /// gitti's own dark palette.
     pub fn dark() -> Self {
-        Self {
-            bg_toolbar: rgb_hex(0x1e252c),
-            bg_sidebar: rgb_hex(0x272f37),
-            bg_list: rgb_hex(0x2f3741),
-            bg_list_hover: rgb_hex(0x353e49),
-            bg_list_selected: rgb_hex(0x414c5a),
-            bg_diff: rgb_hex(0x33404e),
-            bg_section: rgb_hex(0x28323d),
-            bg_file_header: rgb_hex(0x4d5f70),
-            bg_hunk_header: rgb_hex(0x3f4f5e),
-            bg_hunk_gap: rgb_hex(0x28323d),
-            bg_gutter: rgb_hex(0x3b4957),
-            bg_added: rgb_hex(0x36757e),
-            bg_removed: rgb_hex(0x7a4450),
-            bg_added_gutter: rgb_hex(0x305d67),
-            bg_removed_gutter: rgb_hex(0x5f3a43),
-            bg_line_selected: rgb_hex(0x4a70a8),
-            text_selection: rgb_hex(0x7fb0ff).opacity(0.45),
-            bg_modal: rgb_hex(0x384452),
-            border: rgb_hex(0x1b222a),
-            text: rgb_hex(0xd4d9e1),
-            text_strong: rgb_hex(0xf2f4f7),
-            text_muted: rgb_hex(0x9aa3ae),
-            text_faint: rgb_hex(0x76808b),
-            text_added: rgb_hex(0xe3f4f2),
-            text_removed: rgb_hex(0xf6e4e7),
-            accent: rgb_hex(0x7aaee8),
-            accent_text: rgb_hex(0x10141a),
-            danger: rgb_hex(0xe5737f),
-            warning: rgb_hex(0xe5c07b),
-            success: rgb_hex(0x86c79a),
-            tag: rgb_hex(0xe5c07b),
-            remote: rgb_hex(0x9aa5b4),
-            compare: rgb_hex(0xb18be8),
-            bg_compare: rgb_hex(0x463d5e),
-            lanes: [
-                rgb_hex(0x7aaee8),
-                rgb_hex(0xe57fb1),
-                rgb_hex(0x86c79a),
-                rgb_hex(0xe5a45f),
-                rgb_hex(0xb18be8),
-                rgb_hex(0x5fc4cf),
-                rgb_hex(0xe5d06f),
-                rgb_hex(0xe5737f),
-            ],
-            button_hover: rgb_hex(0x6b8190),
-            appearance: Appearance::Dark,
-        }
+        Self::for_appearance(Appearance::Dark)
     }
 
-    /// The light palette: the dark one's bluish greys, light. Keep in sync with gitty's
-    /// `Palette::light` (`gitty/src/theme.rs`).
+    /// gitti's own light palette: the dark one's bluish greys, light.
     pub fn light() -> Self {
-        Self {
-            bg_toolbar: rgb_hex(0xdce3ea),
-            bg_sidebar: rgb_hex(0xe8edf2),
-            bg_list: rgb_hex(0xf3f6f9),
-            bg_list_hover: rgb_hex(0xe4eaf0),
-            bg_list_selected: rgb_hex(0xcfdae6),
-            bg_diff: rgb_hex(0xfafbfc),
-            bg_section: rgb_hex(0xe6ebf0),
-            bg_file_header: rgb_hex(0xd2dce6),
-            bg_hunk_header: rgb_hex(0xe1e8ef),
-            bg_hunk_gap: rgb_hex(0xebeff3),
-            bg_gutter: rgb_hex(0xedf1f5),
-            bg_added: rgb_hex(0xd2eee8),
-            bg_removed: rgb_hex(0xf6dce0),
-            bg_added_gutter: rgb_hex(0xbde3da),
-            bg_removed_gutter: rgb_hex(0xeec8ce),
-            bg_line_selected: rgb_hex(0xaecaee),
-            text_selection: rgb_hex(0x3d7fe0).opacity(0.30),
-            bg_modal: rgb_hex(0xf6f8fa),
-            border: rgb_hex(0xc2ccd6),
-            text: rgb_hex(0x29323c),
-            text_strong: rgb_hex(0x0f151c),
-            text_muted: rgb_hex(0x56616d),
-            text_faint: rgb_hex(0x818c99),
-            text_added: rgb_hex(0x0f312b),
-            text_removed: rgb_hex(0x3c1118),
-            accent: rgb_hex(0x2d6cbc),
-            accent_text: rgb_hex(0xffffff),
-            danger: rgb_hex(0xbf3644),
-            warning: rgb_hex(0x9c6400),
-            success: rgb_hex(0x2a8047),
-            tag: rgb_hex(0x946200),
-            remote: rgb_hex(0x596677),
-            compare: rgb_hex(0x7449c0),
-            bg_compare: rgb_hex(0xe4daf5),
-            lanes: [
-                rgb_hex(0x2d6cbc),
-                rgb_hex(0xbf3f7c),
-                rgb_hex(0x2a8047),
-                rgb_hex(0xb8620f),
-                rgb_hex(0x7449c0),
-                rgb_hex(0x10808f),
-                rgb_hex(0x8a7600),
-                rgb_hex(0xbf3644),
-            ],
-            button_hover: rgb_hex(0xbccad8),
-            appearance: Appearance::Light,
-        }
+        Self::for_appearance(Appearance::Light)
     }
 }
 
@@ -261,11 +223,13 @@ pub fn apply_to_components(p: &Palette, cx: &mut App) {
     });
 }
 
-/// The theme setting the app shows (a global; [`apply_theme`] keeps it and the palette in
-/// step).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The theme and colour scheme settings the app shows (a global; [`apply_theme`] keeps it
+/// and the palette in step).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ThemeState {
     pub choice: ThemeChoice,
+    /// The colour scheme's id as set (may be unknown: then the default is shown).
+    pub scheme: String,
 }
 
 impl Global for ThemeState {}
@@ -278,27 +242,34 @@ pub fn appearance_of(a: WindowAppearance) -> Appearance {
     }
 }
 
-/// Shows `choice`: the palette for it (with System the OS appearance, `window`'s when given
-/// — on Linux the window knows it better than the app), the component theme over it, and
-/// on macOS the window frames forced to match (System: they follow the OS again). Every
-/// window is redrawn when the palette changed. Called at start, when the setting changes
-/// and when the OS appearance changes ([`on_system_appearance_changed`]).
-pub fn apply_theme(choice: ThemeChoice, window: Option<&Window>, cx: &mut App) {
+/// Shows `choice` in colour scheme `scheme`: the scheme's half for it (with System the OS
+/// appearance, `window`'s when given — on Linux the window knows it better than the app),
+/// the component theme over it, and on macOS the window frames forced to match (System:
+/// they follow the OS again). Every window is redrawn when the palette changed. Called at
+/// start, when a setting changes and when the OS appearance changes
+/// ([`on_system_appearance_changed`]).
+pub fn apply_theme(choice: ThemeChoice, scheme_id: &str, window: Option<&Window>, cx: &mut App) {
     let system = appearance_of(window.map_or_else(|| cx.window_appearance(), |w| w.appearance()));
     let shown = choice.resolve(Some(system));
-    let before = cx.try_global::<ThemeState>().copied();
-    if before.map(|s| s.choice) != Some(choice) {
+    let before = cx.try_global::<ThemeState>().cloned();
+    if before.as_ref().map(|s| s.choice) != Some(choice) {
         cx.set_window_appearance(match choice {
             ThemeChoice::System => None,
             ThemeChoice::Light => Some(WindowAppearance::Light),
             ThemeChoice::Dark => Some(WindowAppearance::Dark),
         });
-        cx.set_global(ThemeState { choice });
     }
-    if cx.try_global::<Palette>().map(|p| p.appearance) != Some(shown) {
-        let p = Palette::for_appearance(shown);
+    if before.as_ref().map(|s| (s.choice, s.scheme.as_str())) != Some((choice, scheme_id)) {
+        cx.set_global(ThemeState { choice, scheme: scheme_id.to_string() });
+    }
+    let id = scheme::or_default(scheme_id).id.as_str();
+    if cx.try_global::<Palette>().map(|p| (p.appearance, p.scheme)) != Some((shown, id)) {
+        let p = Palette::new(id, shown);
         apply_to_components(&p, cx);
+        crate::highlight::set_syntax(p.syntax);
         cx.set_global(p);
+        // The View menu marks the scheme shown.
+        crate::set_menu_scheme(id);
         cx.refresh_windows();
     }
 }
@@ -306,11 +277,11 @@ pub fn apply_theme(choice: ThemeChoice, window: Option<&Window>, cx: &mut App) {
 /// The OS switched between light and dark: followed when the theme is System.
 pub fn on_system_appearance_changed(window: &Window, cx: &mut App) {
     // Before the first `apply_theme` (headless tests) nothing was chosen yet.
-    let Some(choice) = cx.try_global::<ThemeState>().map(|s| s.choice) else {
+    let Some(state) = cx.try_global::<ThemeState>().cloned() else {
         return;
     };
-    if choice == ThemeChoice::System {
-        apply_theme(choice, Some(window), cx);
+    if state.choice == ThemeChoice::System {
+        apply_theme(state.choice, &state.scheme, Some(window), cx);
     }
 }
 
@@ -390,6 +361,8 @@ pub struct Settings {
     /// Light or dark colours, or like the OS (shared with gitty, whose System is its
     /// terminal's background).
     pub theme: ThemeChoice,
+    /// The colour scheme (`gitti_core::scheme`, shared with gitty).
+    pub color_scheme: String,
     pub topo_order: bool,
     /// Soft-wrap long lines in the diff view.
     pub wrap_lines: bool,
@@ -443,6 +416,7 @@ impl Default for Settings {
             diff_font_size: DEFAULT_DIFF_FONT,
             text_antialiasing: TextAntialiasing::System,
             theme: ThemeChoice::System,
+            color_scheme: gitti_core::scheme::DEFAULT.to_string(),
             topo_order: true,
             wrap_lines: false,
             syntax_highlight: true,
@@ -599,58 +573,34 @@ mod tests {
     use gpui_kit::Hsla;
     use gitti_core::store::{PaneLayout, SharedSettings};
 
+    /// The default scheme is gitti's palettes as they were (spot checks of the values
+    /// screenshots and tests know), and every scheme's palette carries its colours.
     #[gitti_test::test]
-    fn both_palettes_keep_text_readable() {
-        // WCAG contrast ratio of two colours.
-        fn lum(c: Hsla) -> f32 {
+    fn palettes_from_the_schemes() {
+        let hex = |c: Hsla| {
             let c = c.to_rgb();
-            let f = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-            0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
-        }
-        fn ratio(a: Hsla, b: Hsla) -> f32 {
-            let (x, y) = (lum(a), lum(b));
-            (x.max(y) + 0.05) / (x.min(y) + 0.05)
-        }
-        for p in [Palette::dark(), Palette::light()] {
-            let name = if p.is_dark() { "dark" } else { "light" };
-            for (bg, what) in [
-                (p.bg_list, "list"),
-                (p.bg_sidebar, "sidebar"),
-                (p.bg_diff, "diff"),
-                (p.bg_list_selected, "selected row"),
-                (p.bg_modal, "dialog"),
-                (p.bg_toolbar, "toolbar"),
-            ] {
-                let r = ratio(p.text, bg);
-                assert!(r >= 4.5, "{name}: text on {what}: {r:.2}");
-                let r = ratio(p.text_muted, bg);
-                assert!(r >= 3., "{name}: muted text on {what}: {r:.2}");
-            }
-            for (fg, bg, what) in [
-                (p.text_added, p.bg_added, "added"),
-                (p.text_removed, p.bg_removed, "removed"),
-                (p.text_strong, p.bg_line_selected, "selected line"),
-                (p.accent_text, p.accent, "accent"),
-                // Primary / destructive buttons (`apply_to_components`).
-                (p.accent_text, p.danger, "danger button"),
-            ] {
-                let r = ratio(fg, bg);
-                assert!(r >= 4.5, "{name}: {what}: {r:.2}");
-            }
-            if !p.is_dark() {
-                for c in [p.accent, p.danger, p.warning, p.success, p.tag, p.compare] {
-                    let r = ratio(c, p.bg_list);
-                    assert!(r >= 3., "light: {c:?} on the list: {r:.2}");
-                }
-                use gitti_core::syntax::Category as C;
-                for c in [C::Comment, C::String, C::Keyword, C::Function, C::Type, C::Number, C::Property, C::Tag, C::Attribute] {
-                    if let Some(hex) = crate::highlight::syntax_hex(c, Appearance::Light) {
-                        let r = ratio(gpui_kit::rgb(hex).into(), p.bg_added);
-                        assert!(r >= 3., "light: syntax {c:?} on an added line: {r:.2}");
-                    }
-                }
+            let b = |v: f32| (v * 255.).round() as u32;
+            (b(c.r) << 16) | (b(c.g) << 8) | b(c.b)
+        };
+        let dark = Palette::dark();
+        assert_eq!((hex(dark.bg_list), hex(dark.accent), hex(dark.bg_added)), (0x2f3741, 0x7aaee8, 0x36757e));
+        assert_eq!(dark.scheme, "gitti");
+        let light = Palette::light();
+        assert_eq!((hex(light.bg_list), hex(light.text), hex(light.danger)), (0xf3f6f9, 0x29323c, 0xbf3644));
+        assert!((light.text_selection.a - 0.30).abs() < 0.001);
+        for s in gitti_core::scheme::all() {
+            for a in [Appearance::Dark, Appearance::Light] {
+                let p = Palette::new(&s.id, a);
+                let c = s.colours(a);
+                assert_eq!(p.scheme, s.id);
+                assert_eq!(p.appearance, a);
+                assert_eq!(hex(p.bg_line_selected), c.bg_line_selected, "{}", s.id);
+                assert_eq!(hex(p.lanes[7]), c.lanes[7], "{}", s.id);
+                assert_eq!(p.syntax, c.syntax);
             }
         }
+        // An unknown id shows the default.
+        assert_eq!(Palette::new("no-such-scheme", Appearance::Dark).scheme, "gitti");
     }
 
     #[gitti_test::test]

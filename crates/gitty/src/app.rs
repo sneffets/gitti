@@ -1044,6 +1044,7 @@ impl App {
             changes_as_tree: self.changes_tree,
             tree_style: self.tree_style,
             theme: self.theme,
+            color_scheme: gitti_core::scheme::DEFAULT.to_string(),
         }
     }
 

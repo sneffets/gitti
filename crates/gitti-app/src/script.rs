@@ -46,9 +46,10 @@
 //! for the first diff file row of PATH), `lfstrack:PATH` ("Track with Git LFS…" for it; the
 //! dialog opens after a background check of git-lfs), `lfs:ACTION[,ARG]` (Git LFS
 //! health: `fix,setup|hooks|download`, `dismiss` the banner, `check` again),
-//! `fspaths:hide|show|dismiss` (paths this file system can't hold), `action:NAME` (dispatch e.g. `gitti::CloneRepository`, as
-//! its menu item does). Pickers: `pick:TEXT` (type into the open picker — filters, or
-//! starts its search), `pickok` (run the selected entry, as Enter). Search in Changes:
+//! `fspaths:hide|show|dismiss` (paths this file system can't hold), `action:NAME`
+//! (dispatch e.g. `gitti::CloneRepository`, as its menu item does), `menubar:PATH` (run
+//! the menu-bar item at a label path, e.g. `menubar:View ▸ Colour Scheme ▸ Nord`).
+//! Pickers: `pick:TEXT` (type into the open picker — filters, or starts its search), `pickok` (run the selected entry, as Enter). Search in Changes:
 //! `changes:TEXT` (open the bar, type), `changehit:N` (select hit N), `changetoggle:strict
 //! |order|all`. Reflog: `reflog:NAME` (open HEAD's or a branch's; `reflog:close`,
 //! `reflog:find-lost` = Find Lost Commits), `reflogentry:N` (select item N: the entries,
@@ -241,6 +242,11 @@ pub(crate) fn main_window_step(
         "action" => {
             if let Err(e) = crate::testing_menus::dispatch(arg, window, cx) {
                 eprintln!("[script] action {arg}: {e:#}");
+            }
+        }
+        "menubar" => {
+            if let Err(e) = crate::testing_menus::dispatch_label(arg, window, cx) {
+                eprintln!("[script] menubar {arg}: {e:#}");
             }
         }
         _ => match ws.read(cx).script_app() {

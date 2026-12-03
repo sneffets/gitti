@@ -326,6 +326,7 @@ impl GittiApp {
         let s = &self.settings;
         vec![
             self.settings_theme(p, cx),
+            self.settings_color_scheme(p, cx),
             setting_row(
                 p,
                 "Interface font size",
