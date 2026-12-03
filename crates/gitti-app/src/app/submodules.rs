@@ -22,7 +22,7 @@ use gitti_core::submodule::{
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -31,6 +31,7 @@ use super::modal::{ModalLive, ModalSpec};
 use gitti_core::submodule::add::{ALLOW_UPDATE, FilePermission, FileRefused};
 use super::picker::PickerItem;
 use super::repo_actions::AppEvent;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::rows::Src;
 use crate::theme::{Palette, PaletteExt as _, mono_font};
@@ -864,7 +865,7 @@ impl GittiApp {
                     Button::new("submodule-update")
                         .probe("submodule-update")
                         .label("Update")
-                        .small()
+                        .sm()
                         .tooltip("git submodule update --init --recursive")
                         .on_click(cx.listener(move |this, _, w, cx| {
                             this.update_submodules(paths.clone(), w, cx)
@@ -873,7 +874,7 @@ impl GittiApp {
                 .child(
                     Button::new("submodule-dismiss")
                         .label("✕")
-                        .small()
+                        .sm()
                         .ghost()
                         .tooltip("Hide until another pointer moves")
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -1008,7 +1009,7 @@ impl GittiApp {
                         d.child(
                             Button::new(("submodule-open", line))
                                 .label("Open")
-                                .xsmall()
+                                .xs()
                                 .ghost()
                                 .tooltip("Open the submodule in a new tab")
                                 .on_click(cx.listener(move |this, _, _, cx| {

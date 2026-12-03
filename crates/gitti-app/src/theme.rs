@@ -47,7 +47,8 @@ pub struct Palette {
     pub compare: Hsla,
     pub bg_compare: Hsla,
     pub lanes: [Hsla; 8],
-    /// Default / secondary buttons under the mouse (gpui-component's `button_hover`).
+    /// Secondary buttons under the mouse (gpui-component's `secondary_hover`; default
+    /// buttons take a translucent tint, `apply_to_components`).
     pub button_hover: Hsla,
     /// Which one this is: syntax colours ([`crate::highlight::syntax_style`]), intra-line
     /// marks (lighter on dark, darker on light) and the component theme follow it.
@@ -207,14 +208,35 @@ pub fn apply_to_components(p: &Palette, cx: &mut App) {
         t.radius = px(0.);
         t.radius_lg = px(0.);
         let c = &mut t.colors;
-        // Ghost buttons hover with `accent` at 50 %, menus highlight items with it.
-        c.accent = p.text_strong.opacity(if p.is_dark() { 0.38 } else { 0.16 });
-        c.accent_foreground = p.text_strong;
-        // Pressed ghost / default buttons.
-        c.button_active = p.accent.opacity(0.55);
-        c.button = p.bg_file_header;
-        c.button_hover = p.button_hover;
+        let dark = p.is_dark();
+        // Buttons: square, so they need a clear edge and a fill that differs from every
+        // surface they stand on (file / hunk headers, dialogs, settings, toolbar). A
+        // translucent tint does that on all of them alike: white over the dark panels, our
+        // ink over the light ones, a dark line (dark) / a grey one (light) around it.
+        let ink = if dark { white() } else { p.text_strong };
+        c.button = ink.opacity(if dark { 0.10 } else { 0.06 });
+        c.button_hover = ink.opacity(if dark { 0.18 } else { 0.11 });
         c.button_foreground = p.text_strong;
+        // The default button's border (and the text fields').
+        c.input = if dark { black().opacity(0.45) } else { p.text_strong.opacity(0.22) };
+        // Pressed default / ghost buttons, and a chosen option (`button_look::chip`).
+        c.button_active = p.accent.opacity(0.45);
+        // Ghost buttons hover with `accent` at 50 % (dark) / 100 % (light), menus highlight
+        // items with it.
+        c.accent = ink.opacity(if dark { 0.36 } else { 0.11 });
+        c.accent_foreground = p.text_strong;
+        // The dialog's action (Commit, OK, Stash, …) in our accent, a destructive one in
+        // our danger red — the kit's own were near white / near black and its red.
+        let shift = |c: Hsla, d: f32| Hsla { l: (c.l + d).clamp(0., 1.), ..c };
+        let (hover, active) = if dark { (0.06, -0.08) } else { (-0.06, -0.12) };
+        c.button_primary = p.accent;
+        c.button_primary_hover = shift(p.accent, hover);
+        c.button_primary_active = shift(p.accent, active);
+        c.button_primary_foreground = p.accent_text;
+        c.button_danger = p.danger;
+        c.button_danger_hover = shift(p.danger, hover);
+        c.button_danger_active = shift(p.danger, active);
+        c.button_danger_foreground = p.accent_text;
         c.secondary = p.bg_file_header;
         c.secondary_hover = p.button_hover;
         c.secondary_active = p.accent.opacity(0.55);
@@ -602,6 +624,8 @@ mod tests {
                 (p.text_removed, p.bg_removed, "removed"),
                 (p.text_strong, p.bg_line_selected, "selected line"),
                 (p.accent_text, p.accent, "accent"),
+                // Primary / destructive buttons (`apply_to_components`).
+                (p.accent_text, p.danger, "danger button"),
             ] {
                 let r = ratio(fg, bg);
                 assert!(r >= 4.5, "{name}: {what}: {r:.2}");

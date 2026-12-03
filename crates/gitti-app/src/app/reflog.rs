@@ -27,13 +27,14 @@ use gitti_core::switch::SwitchTarget;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::modal::ModalSpec;
 use super::picker::{self, PickerItem};
 use super::{CommitView, Detail, GittiApp, format_time, short};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::{BADGE_RADIUS, PaletteExt as _, keys_hint};
 use crate::{EndCompare, FindLostCommits, SelectNext, SelectPrev, ShowReflog};
@@ -481,7 +482,7 @@ impl GittiApp {
                         Button::new("reflog-branch")
                             .probe("reflog-branch")
                             .label("Create Branch Here…")
-                            .xsmall()
+                            .xs()
                             .disabled(!can_branch)
                             .tooltip(
                                 "A new branch at the selected entry's commit — keeps a lost \
@@ -495,7 +496,7 @@ impl GittiApp {
                         Button::new("reflog-find-lost")
                             .probe("reflog-find-lost")
                             .label(if r.finding { "Finding Lost Commits…" } else { FIND_LOST_LABEL })
-                            .xsmall()
+                            .xs()
                             .disabled(r.finding)
                             .tooltip(
                                 "Looks for commits no branch, tag or other ref reaches (git \
@@ -508,7 +509,7 @@ impl GittiApp {
                         Button::new("reflog-close")
                             .probe("reflog-close")
                             .label("✕")
-                            .xsmall()
+                            .xs()
                             .ghost()
                             .tooltip(keys_hint("Back to the history — Esc"))
                             .on_click(cx.listener(|this, _, w, cx| this.close_reflog(w, cx))),

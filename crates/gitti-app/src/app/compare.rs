@@ -21,12 +21,13 @@ use gitti_core::compare::{
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::{Disableable as _, Selectable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Selectable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::highlighting::{self, Highlights};
 use super::{CommitView, Detail, GittiApp};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::{BADGE_RADIUS, PaletteExt as _, keys_hint};
 
@@ -482,7 +483,7 @@ impl GittiApp {
         let toggle = Button::new("compare-since")
             .probe("compare-since")
             .label("Since Ancestor")
-            .xsmall()
+            .xs()
             .ghost()
             .selected(since && !unrelated)
             .disabled(unrelated)
@@ -548,7 +549,7 @@ impl GittiApp {
                 Button::new("compare-swap")
                     .probe("compare-swap")
                     .label("⇄ Swap")
-                    .xsmall()
+                    .xs()
                     .ghost()
                     .tooltip("Swap the sides: show the diff the other way round")
                     .on_click(cx.listener(|this, _, _, cx| this.swap_compare(cx))),
@@ -557,7 +558,7 @@ impl GittiApp {
                 Button::new("compare-end")
                     .probe("compare-end")
                     .label("✕")
-                    .xsmall()
+                    .xs()
                     .ghost()
                     .tooltip(keys_hint("End comparing — Esc or ⇧C on the marked commit"))
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -628,7 +629,7 @@ impl GittiApp {
                     Button::new("compare-end")
                         .probe("compare-end")
                         .label("✕")
-                        .xsmall()
+                        .xs()
                         .ghost()
                         .tooltip(keys_hint("End comparing — Esc or ⇧C"))
                         .on_click(cx.listener(|this, _, _, cx| {

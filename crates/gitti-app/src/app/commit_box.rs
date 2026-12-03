@@ -23,11 +23,12 @@ use gitti_core::commit_message::{
     self as cm, CommitOptions, MessageRecall, RecallStep, RECENT_LABEL, RECENT_LIMIT,
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::h_flex;
 use gpui_kit::*;
 
 use super::GittiApp;
 use super::picker::{PickerItem, item};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::PaletteExt as _;
 use crate::{AddCoAuthor, MessageHistoryNext, MessageHistoryPrev, RecentMessages, ToggleSignOff};
@@ -123,7 +124,7 @@ impl GittiApp {
         Button::new("sign-off")
             .probe("commit-sign-off")
             .label(if on { "☑ Sign off" } else { "☐ Sign off" })
-            .small()
+            .sm()
             .ghost()
             .tooltip(cm::SIGN_OFF_TIP)
             .on_click(cx.listener(|this, _, _, cx| this.toggle_sign_off(cx)))

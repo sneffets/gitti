@@ -12,6 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{AppEvent, AskRequest, GittiApp, PaneStates};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::{PaletteExt as _, Settings};
 use crate::{CloneRepository, CloseTab, InitRepository, NextTab, OpenRepository, PrevTab};
@@ -1005,7 +1006,7 @@ impl Workspace {
                 div().flex_none().probe("open-repo").child(
                     Button::new("open-repo")
                         .label("+")
-                        .small()
+                        .sm()
                         .ghost()
                         .tooltip(crate::shortcuts::OPEN_REPO.text(cx))
                         .on_click(

@@ -10,11 +10,12 @@ use std::sync::Arc;
 
 use gitti_core::git_cli::{LogEntry, short_duration};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::{PaletteExt as _, mono_font};
 
@@ -146,7 +147,7 @@ impl GittiApp {
                             } else {
                                 "☐ show queries"
                             })
-                            .xsmall()
+                            .xs()
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.update_settings(cx, |s| s.log_show_reads = !s.log_show_reads)
@@ -158,7 +159,7 @@ impl GittiApp {
                             d.child(
                                 Button::new("log-file")
                                     .label("Show Log File")
-                                    .xsmall()
+                                    .xs()
                                     .ghost()
                                     .on_click(move |_, _, cx| cx.reveal_path(&path)),
                             )
@@ -167,7 +168,7 @@ impl GittiApp {
                     .child(
                         Button::new("log-clear")
                             .label("Clear")
-                            .xsmall()
+                            .xs()
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if let Some(r) = &this.repo {
@@ -179,7 +180,7 @@ impl GittiApp {
                     .child(
                         Button::new("log-close")
                             .label("✕")
-                            .xsmall()
+                            .xs()
                             .ghost()
                             .tooltip(crate::shortcuts::CLOSE_GIT_LOG.text(cx))
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -333,7 +334,7 @@ impl GittiApp {
                     Button::new(("log-link", ix))
                         .probe(format!("log-link:{ix}"))
                         .label("Open Link ↗")
-                        .xsmall()
+                        .xs()
                         .ghost()
                         .tooltip(url.clone())
                         .on_click(cx.listener(move |this, _, _, cx| {

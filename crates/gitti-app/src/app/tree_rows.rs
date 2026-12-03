@@ -24,13 +24,13 @@ use gitti_core::patch::PatchMode;
 use gitti_core::rows::{TREE_STYLE_LABEL, TreeStyle, file_name, files_word};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::Sizable as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
 use super::file_marks::{FolderKey, src_name};
 use super::picker::PickerItem;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::rows::{DiffRow, Src};
 use crate::theme::{BADGE_RADIUS, Palette};
@@ -298,7 +298,7 @@ impl GittiApp {
                 .flex_none()
                 .probe(format!("{pre}{id}:{name}"))
                 .label(label)
-                .xsmall()
+                .xs()
                 .ghost()
                 .tooltip(tip)
                 .on_click(cx.listener(move |this, _, w, cx| {

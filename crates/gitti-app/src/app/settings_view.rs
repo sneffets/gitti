@@ -3,11 +3,12 @@
 
 use gitti_core::ops::ConfigScope;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::{DEFAULT_DIFF_FONT, DEFAULT_UI_FONT, Palette, PaletteExt as _};
 
@@ -269,7 +270,7 @@ impl GittiApp {
                                 .child(
                                     Button::new("settings-close")
                                         .label("Done")
-                                        .small()
+                                        .sm()
                                         .primary()
                                         .ml_3()
                                         .tooltip(crate::shortcuts::CLOSE_SETTINGS.text(cx))
@@ -359,7 +360,7 @@ impl GittiApp {
                 &format!("Back to {DEFAULT_UI_FONT:.0} / {DEFAULT_DIFF_FONT:.0} pt."),
                 Button::new("reset-fonts")
                     .label("Reset")
-                    .small()
+                    .sm()
                     .tooltip(crate::shortcuts::RESET_FONTS.text(cx))
                     .on_click(
                         cx.listener(|this, _, _, cx| this.update_settings(cx, |s| s.reset_zoom())),
@@ -490,7 +491,7 @@ impl GittiApp {
                     } else {
                         format!("{}…", s.editor_command)
                     })
-                    .small()
+                    .sm()
                     .on_click(cx.listener(|this, _, w, cx| this.editor_command_dialog(w, cx)))
                     .into_any_element(),
             ),
@@ -527,7 +528,7 @@ impl GittiApp {
                 .child(
                     Button::new("terminal-command")
                         .label(format!("{label}…"))
-                        .small()
+                        .sm()
                         .on_click(
                             cx.listener(|this, _, w, cx| this.terminal_command_dialog(w, cx)),
                         ),
@@ -617,18 +618,7 @@ impl GittiApp {
     fn settings_history(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let topo = self.settings.topo_order;
         let option = |id: &'static str, label: &'static str, active: bool, value: bool| {
-            div()
-                .id(id)
-                .px_3()
-                .py_1()
-                .cursor_pointer()
-                .when(active, |d| d.bg(p.accent).text_color(p.accent_text))
-                .when(!active, |d| {
-                    d.bg(p.bg_list)
-                        .text_color(p.text)
-                        .hover(|s| s.bg(p.bg_list_hover))
-                })
-                .child(label)
+            crate::button_look::chip(id, label, active)
                 .on_click(cx.listener(move |this, _, w, cx| {
                     if this.settings.topo_order != value {
                         this.update_settings(cx, |s| s.topo_order = value);
@@ -685,7 +675,7 @@ impl GittiApp {
                 &path.display().to_string(),
                 Button::new("reveal-log")
                     .label("Show in Finder")
-                    .small()
+                    .sm()
                     .on_click(move |_, _, cx| cx.reveal_path(&path))
                     .into_any_element(),
             ));
@@ -708,7 +698,7 @@ impl GittiApp {
              f: fn(&mut GittiApp, &mut Window, &mut Context<GittiApp>)| {
                 Button::new(id)
                     .label(label)
-                    .small()
+                    .sm()
                     .on_click(cx.listener(move |this, _, w, cx| {
                         this.settings_open = false;
                         f(this, w, cx);
@@ -801,19 +791,8 @@ impl GittiApp {
             let active = aa == current;
             let id = SharedString::from(format!("text-aa-{}", aa.id()));
             chips = chips.child(
-                div()
-                    .id(id.clone())
+                crate::button_look::chip(id.clone(), aa.name(), active)
                     .probe(id.to_string())
-                    .px_3()
-                    .py_1()
-                    .cursor_pointer()
-                    .when(active, |d| d.bg(p.accent).text_color(p.accent_text))
-                    .when(!active, |d| {
-                        d.bg(p.bg_list)
-                            .text_color(p.text)
-                            .hover(|s| s.bg(p.bg_list_hover))
-                    })
-                    .child(aa.name())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if this.settings.text_antialiasing != aa {
                             this.update_settings(cx, |s| s.text_antialiasing = aa);
@@ -873,19 +852,8 @@ impl GittiApp {
             let active = layout == current;
             let id = SharedString::from(format!("kb-layout-{}", layout.id()));
             chips = chips.child(
-                div()
-                    .id(id.clone())
+                crate::button_look::chip(id.clone(), layout.name(), active)
                     .probe(id.to_string())
-                    .px_3()
-                    .py_1()
-                    .cursor_pointer()
-                    .when(active, |d| d.bg(p.accent).text_color(p.accent_text))
-                    .when(!active, |d| {
-                        d.bg(p.bg_list)
-                            .text_color(p.text)
-                            .hover(|s| s.bg(p.bg_list_hover))
-                    })
-                    .child(layout.name())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.choose_keyboard_layout(layout, cx)
                     })),
@@ -1134,7 +1102,7 @@ fn stepper(
         .child(
             Button::new(SharedString::from(format!("{id}-dec")))
                 .label("−")
-                .small()
+                .sm()
                 .on_click(cx.listener(move |this, _, w, cx| dec(this, -1.0, w, cx))),
         )
         .child(
@@ -1147,7 +1115,7 @@ fn stepper(
         .child(
             Button::new(SharedString::from(format!("{id}-inc")))
                 .label("+")
-                .small()
+                .sm()
                 .on_click(cx.listener(move |this, _, w, cx| step(this, 1.0, w, cx))),
         )
         .into_any_element()

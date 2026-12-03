@@ -28,11 +28,12 @@ use std::sync::Arc;
 
 use gitti_core::process::ProgressSink;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::{PaletteExt as _, mono_font};
 
@@ -276,7 +277,7 @@ impl GittiApp {
                         d.child(
                             Button::new("busy-cancel")
                                 .label(if cancelling { "Cancelling…" } else { "Cancel" })
-                                .xsmall()
+                                .xs()
                                 .ghost()
                                 .disabled(cancelling)
                                 .tooltip("Stop the operation (Esc)")
@@ -344,7 +345,7 @@ impl GittiApp {
             .child(
                 Button::new("busy-copy")
                     .label("Copy")
-                    .xsmall()
+                    .xs()
                     .ghost()
                     .disabled(n == 0)
                     .on_click(cx.listener(|this, _, _, cx| {

@@ -12,13 +12,14 @@ use gitti_core::create::{Cloned, expand_home, name_from_url};
 use gitti_core::git_cli::Git;
 use gitti_core::ignore::{IgnoreChoice, IgnoreFile, suggestions_in};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
 use super::modal::{ModalLive, ModalResult, ModalSpec};
 use super::picker::PickerItem;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::rows::Src;
 use crate::theme::PaletteExt as _;
@@ -917,7 +918,7 @@ impl GittiApp {
                         d.child(
                             Button::new("start-retry")
                                 .label("Try Again")
-                                .small()
+                                .sm()
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.emit(AppEvent::OpenRepository(dir.clone()))
                                 })),
@@ -926,7 +927,7 @@ impl GittiApp {
                     .child(
                         Button::new("start-open")
                             .label(format!("Open Repository…  ({}O)", crate::theme::MOD_KEY))
-                            .small()
+                            .sm()
                             .on_click(|_, w, cx| {
                                 w.dispatch_action(Box::new(crate::OpenRepository), cx)
                             }),
@@ -934,7 +935,7 @@ impl GittiApp {
                     .child(
                         Button::new("start-clone")
                             .label("Clone Repository…")
-                            .small()
+                            .sm()
                             .on_click(cx.listener(|this, _, w, cx| this.clone_dialog(w, cx))),
                     )
                     .child(
@@ -944,7 +945,7 @@ impl GittiApp {
                             } else {
                                 "Init Repository…"
                             })
-                            .small()
+                            .sm()
                             .on_click(cx.listener(|this, _, w, cx| {
                                 let here = this.open_error.is_some() && this.open_kind.is_none();
                                 match this.path.clone().filter(|_| here) {

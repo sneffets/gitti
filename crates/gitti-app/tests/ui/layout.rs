@@ -634,6 +634,7 @@ fn right_click_selects(ui: &mut Ui) {
 /// Menus, buttons, inputs, tooltips and dialogs are square — the component theme
 /// (which the kit's buttons, menus, inputs and tooltips draw with) has no radius; only the
 /// ref badges keep `theme::BADGE_RADIUS`. A context menu open, so its frame is checked too.
+/// The buttons' colours come from our palette (`testing::button_colour_problems`).
 fn square_corners(ui: &mut Ui) {
     let (radius, radius_lg, radius_full) = ui.cx.update(|cx| {
         let t = gpui_kit::component::Theme::global(cx);
@@ -647,6 +648,15 @@ fn square_corners(ui: &mut Ui) {
     ui.click_on("commit-row:1", MouseButton::Right);
     ui.check("context menu open");
     ui.step("key:escape");
+    // Square buttons need their own fill and edge on every surface, and the palette's
+    // accent / danger for the action — in both themes. Ends dark.
+    for theme in ["gitti::ThemeLight", "gitti::ThemeDark"] {
+        ui.step(&format!("action:{theme}"));
+        let problems = ui.cx.update(|cx| testing::button_colour_problems(cx));
+        if !problems.is_empty() {
+            ui.fail(format!("{theme}: buttons: {}", problems.join("; ")));
+        }
+    }
 }
 
 /// Dragging a selection past the diff list's bottom scrolls it and extends the selection,

@@ -11,10 +11,11 @@ use gitti_core::compare::CompareSide;
 use gitti_core::context::{self, GapKind, Reveal};
 use gitti_core::diff::{FileDiff, LineKind};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::h_flex;
 use gpui_kit::*;
 
 use super::{Detail, GittiApp, MAX_LINE_CHARS};
+use crate::button_look::ButtonLook as _;
 use crate::highlight::segment_styles;
 use crate::probe::ProbeExt as _;
 use crate::rows::{DiffRow, Src, expander_near, line_part_range};
@@ -235,7 +236,7 @@ impl GittiApp {
         let button = |id: &'static str, text: String, how: Reveal| {
             Button::new((id, ix))
                 .label(text)
-                .xsmall()
+                .xs()
                 .ghost()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.show_more_lines(src, file, Some(gap), how, cx)

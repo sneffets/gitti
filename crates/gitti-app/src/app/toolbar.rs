@@ -9,6 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{GittiApp, short};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::shortcuts as tips;
 use crate::theme::PaletteExt as _;
@@ -49,7 +50,7 @@ impl GittiApp {
         }
         let busy = self.busy_visible;
         let btn = |id: &'static str, label: &'static str| {
-            Button::new(id).label(label).small().ghost().disabled(busy)
+            Button::new(id).label(label).sm().ghost().disabled(busy)
         };
         let app = cx.entity().downgrade();
         let path = self.repo.as_ref().map(|r| r.workdir().display().to_string());
@@ -137,7 +138,7 @@ impl GittiApp {
             .child(
                 Button::new("refresh")
                     .label("Refresh")
-                    .small()
+                    .sm()
                     .ghost()
                     .tooltip(tips::REFRESH.text(cx))
                     .on_click(cx.listener(|this, _, w, cx| this.refresh_everything(w, cx))),

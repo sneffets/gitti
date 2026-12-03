@@ -14,6 +14,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::PaletteExt as _;
 
@@ -444,7 +445,7 @@ impl GittiApp {
                                 .child(
                                     Button::new("folder-picker-cancel")
                                         .label("Cancel")
-                                        .small()
+                                        .sm()
                                         .ghost()
                                         .on_click(cx.listener(|this, _, w, cx| {
                                             this.close_folder_picker(false, w, cx)
@@ -458,7 +459,7 @@ impl GittiApp {
                                             } else {
                                                 "Use These Folders"
                                             })
-                                            .small()
+                                            .sm()
                                             .primary()
                                             .on_click(cx.listener(|this, _, w, cx| {
                                                 this.close_folder_picker(true, w, cx)

@@ -6,7 +6,6 @@ use std::rc::Rc;
 
 use gitti_core::theme_choice::{Frontend, ThemeChoice};
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::GittiApp;
@@ -68,19 +67,8 @@ impl GittiApp {
             let active = t == current;
             let id = SharedString::from(format!("theme-{}", t.short_name(F).to_lowercase()));
             chips = chips.child(
-                div()
-                    .id(id.clone())
+                crate::button_look::chip(id.clone(), t.short_name(F), active)
                     .probe(id.to_string())
-                    .px_3()
-                    .py_1()
-                    .cursor_pointer()
-                    .when(active, |d| d.bg(p.accent).text_color(p.accent_text))
-                    .when(!active, |d| {
-                        d.bg(p.bg_list)
-                            .text_color(p.text)
-                            .hover(|s| s.bg(p.bg_list_hover))
-                    })
-                    .child(t.short_name(F))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if this.settings.theme != t {
                             this.set_theme(t, cx);

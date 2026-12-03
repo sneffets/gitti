@@ -15,10 +15,11 @@ use std::cell::RefCell;
 
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::theme::PaletteExt as _;
 
@@ -178,7 +179,7 @@ impl Render for GittiPrompt {
             div().probe(format!("prompt-button:{ix}")).child(
                 Button::new(("prompt-button", ix))
                     .label(action.label().clone())
-                    .small()
+                    .sm()
                     .when(marked && self.level == PromptLevel::Critical, |b| b.danger())
                     .when(marked && self.level != PromptLevel::Critical, |b| b.primary())
                     .when(!marked, |b| b.ghost())

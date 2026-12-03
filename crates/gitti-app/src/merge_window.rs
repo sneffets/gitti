@@ -29,10 +29,11 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{
     Editor, EditorState, InputEvent,
 };
-use gpui_kit::component::{Disableable as _, Selectable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Selectable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::button_look::ButtonLook as _;
 use crate::text_sel::{
     Area, DragTargets, Row, TextPos, TextSel, char_index, on_window_drag, overlay_selection,
     press, text_index, unit_at,
@@ -811,7 +812,7 @@ impl MergeEditor {
                         Button::new("view-split")
                             .label("Split")
                             .tooltip(format!("Ours | theirs over the result — {}", hints.view))
-                            .small()
+                            .sm()
                             .ghost()
                             .selected(!self.single)
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -827,7 +828,7 @@ impl MergeEditor {
                                 "Only the result, edited as one file — {}",
                                 hints.view
                             ))
-                            .small()
+                            .sm()
                             .ghost()
                             .selected(self.single)
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -852,7 +853,7 @@ impl MergeEditor {
                         "Previous conflict — {} in the ours / theirs panes",
                         hints.prev_conflict
                     ))
-                    .small()
+                    .sm()
                     .ghost()
                     .disabled(total == 0)
                     .on_click(cx.listener(|this, _, w, cx| this.step_conflict(-1, w, cx))),
@@ -873,7 +874,7 @@ impl MergeEditor {
                         hints.take_base,
                         hints.put_back,
                     ))
-                    .small()
+                    .sm()
                     .ghost()
                     .disabled(total == 0)
                     .on_click(cx.listener(|this, _, w, cx| this.step_conflict(1, w, cx))),
@@ -882,7 +883,7 @@ impl MergeEditor {
                 Button::new("open-editor")
                     .label("Open in Editor")
                     .tooltip(format!("{} in the ours / theirs panes", hints.open_in_editor))
-                    .small()
+                    .sm()
                     .ghost()
                     .on_click(cx.listener(|this, _, w, cx| this.open_in_editor(w, cx))),
             )
@@ -890,14 +891,14 @@ impl MergeEditor {
                 Button::new("save")
                     .label("Save")
                     .tooltip(hints.save.clone())
-                    .small()
+                    .sm()
                     .on_click(cx.listener(|this, _, w, cx| this.save(false, w, cx))),
             )
             .child(
                 Button::new("save-resolve")
                     .probe("merge-save-resolve")
                     .label("Save & Mark Resolved")
-                    .small()
+                    .sm()
                     .primary()
                     .disabled(markers)
                     .on_click(cx.listener(|this, _, w, cx| this.save(true, w, cx))),
@@ -1156,7 +1157,7 @@ impl MergeEditor {
                             both_tip(r),
                             hints.take(r)
                         ))
-                        .xsmall()
+                        .xs()
                         .when(!active, |b| b.ghost())
                         .when(active, |b| b.primary())
                         .on_click(cx.listener(move |this, _, window, cx| {
@@ -1514,7 +1515,7 @@ impl MergeEditor {
             let active = r.is_some_and(|r| self.session.is_taken(ci, r));
             Button::new((id, ci))
                 .label(text)
-                .xsmall()
+                .xs()
                 .when(!active, |b| b.ghost())
                 .when(active, |b| b.primary())
                 .on_click(cx.listener(move |this, _, window, cx| this.choose(ci, r, window, cx)))

@@ -20,11 +20,12 @@ use gitti_core::change_search::{
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{CommitView, GittiApp, format_time};
+use crate::button_look::ButtonLook as _;
 use crate::probe::ProbeExt as _;
 use crate::rows::{DiffRow, Src};
 use crate::theme::{BADGE_RADIUS, PaletteExt as _, keys_hint};
@@ -404,7 +405,7 @@ impl GittiApp {
             Button::new(id)
                 .probe(id)
                 .label(label)
-                .xsmall()
+                .xs()
                 .when(on, |b| b.primary())
                 .when(!on, |b| b.ghost())
                 .tooltip(tip)
@@ -489,7 +490,7 @@ impl GittiApp {
                         Button::new("change-close")
                             .probe("change-close")
                             .label("✕")
-                            .xsmall()
+                            .xs()
                             .ghost()
                             .tooltip(keys_hint("Close the search — Esc"))
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -520,7 +521,7 @@ impl GittiApp {
                             Button::new("change-more")
                                 .probe("change-more")
                                 .label("More…")
-                                .xsmall()
+                                .xs()
                                 .ghost()
                                 .tooltip("Search the older commits too")
                                 .on_click(cx.listener(|this, _, _, cx| this.more_change_hits(cx))),
