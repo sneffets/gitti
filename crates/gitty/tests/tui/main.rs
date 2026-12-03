@@ -25,6 +25,7 @@ mod merge_editor;
 mod navigation;
 mod op_safety;
 mod palette;
+mod pasted;
 mod progress;
 mod reflog;
 mod remote;

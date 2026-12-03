@@ -61,6 +61,7 @@ mod op_cancel;
 mod op_output;
 mod op_stops;
 mod overwrite;
+mod pasted;
 mod patch_cmds;
 mod pick_several;
 pub mod reflog;

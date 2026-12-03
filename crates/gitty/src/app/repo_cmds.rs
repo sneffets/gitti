@@ -314,6 +314,12 @@ impl App {
         if !dir.is_empty() && !dir.ends_with(std::path::MAIN_SEPARATOR) {
             dir.push(std::path::MAIN_SEPARATOR);
         }
+        self.init_dialog_in(dir);
+    }
+
+    /// The Init Repository dialog with `dir` filled in (a folder pasted that is in no
+    /// repository, `app/pasted.rs`).
+    pub(super) fn init_dialog_in(&mut self, dir: String) {
         // SHA-256 is an option, preset from git's own default (one `git config`).
         let format = gitti_core::create::format_choice(self.repo.git());
         let checks = if format.available {

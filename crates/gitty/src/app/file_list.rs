@@ -57,7 +57,7 @@ impl App {
 
     /// The diff cursor to the first header row of `path`, shown at the top; the diff
     /// gets the focus.
-    fn goto_file_row(&mut self, path: &str) {
+    pub(super) fn goto_file_row(&mut self, path: &str) {
         // Another file chosen: it opens as changes (revealed unchanged lines go).
         let hidden = self.expansion.hide_all_context();
         // In the tree, the folders the file is in open.
