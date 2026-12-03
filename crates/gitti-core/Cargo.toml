@@ -57,8 +57,6 @@ tree-sitter-diff = "0.1"
 dirs = "6"
 # Askpass token from the OS random number generator (already in the tree via tempfile).
 getrandom = "0.4"
-# Touching files for "Track with Git LFS" also when they are read-only (lockable).
-filetime = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

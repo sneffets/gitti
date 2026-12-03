@@ -111,8 +111,12 @@ cargo run --release -p gitti-core --example stage_bench -- /scratch/clone  # eve
 
 Don't pipe a build into `tail` and then run the binary — a failed build leaves a stale binary.
 
-- `Cargo.lock` must keep `cc` at 1.2.x (tree-sitter-sequel requires `~1.2`). If it drifts:
-  `cargo update -p cc --precise 1.2.67`.
+- `Cargo.lock` holds some crates back; after a plain `cargo update` put them back:
+  `cargo update -p gpui-kit --precise 0.8.0`, `cargo update -p gpui-pre --precise 0.3.9`
+  (0.8.1 / 0.3.10 change the API; a port of its own) and `cargo update -p gix-mailmap
+  --precise 0.36.1` (0.36.2 needs gix-actor 0.45, gix 0.90 has 0.44: mismatched
+  `SignatureRef` types). Lift a hold when its reason is gone.
+- Rust ≥ 1.99 (`std::fs::set_times`).
 - After `Cargo.lock` changed: `cargo xtask licenses` regenerates
   `licenses/THIRD-PARTY-LICENSES.txt` (the third-party licence list both apps embed; it
   also fails on a dependency that isn't GPL-3.0-compatible). A test fails until it's done.

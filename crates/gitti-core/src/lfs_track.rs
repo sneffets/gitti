@@ -330,10 +330,11 @@ impl Repo {
                 .collect();
             // As `git lfs track`: a newer mtime makes git look at them again (its stat
             // cache would call them unchanged), the clean filter then gives the pointer.
-            // No write handle needed: read-only (lockable) files are touched too.
-            let now = filetime::FileTime::now();
+            // No write handle needed (Windows: attribute access only), so read-only
+            // (lockable) files are touched too.
+            let now = std::fs::FileTimes::new().set_modified(std::time::SystemTime::now());
             for p in &matching {
-                let _ = filetime::set_file_mtime(self.fs_path(p), now);
+                let _ = std::fs::set_times(self.fs_path(p), now);
             }
         }
         // `git lfs install` installs the hooks itself.
