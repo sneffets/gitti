@@ -100,6 +100,13 @@ pub const ROWS: &[Row] = &[
         "Light or dark colours, or like the system (gitty: the terminal's background).",
     ),
     row(
+        "color_scheme",
+        Appearance,
+        "Colour scheme",
+        Choice,
+        "The colours of every window, in its light and its dark half (Theme picks the half).",
+    ),
+    row(
         "topo_order",
         Lists,
         "Commit order",
@@ -348,6 +355,7 @@ pub fn branch_sort_name(b: BranchSort) -> &'static str {
 pub fn value(id: &str, s: &SharedSettings, f: crate::theme_choice::Frontend) -> Option<String> {
     Some(match id {
         "theme" => s.theme.short_name(f).to_string(),
+        "color_scheme" => crate::scheme::or_default(&s.color_scheme).name.clone(),
         "topo_order" => commit_order_name(s.topo_order).into(),
         "commit_list_layout" => list_layout_name(s.commit_list_layout).into(),
         "show_sidebar" => on_off(s.show_sidebar).into(),
@@ -403,5 +411,6 @@ mod tests {
         assert_eq!(value("diff_context", &s, Gitty).as_deref(), Some("3"));
         assert_eq!(value("commit_list_layout", &s, Gitty).as_deref(), Some("By width"));
         assert_eq!(value("editor_command", &s, Gitty), None);
+        assert_eq!(value("color_scheme", &s, Gitty).as_deref(), Some("gitti"));
     }
 }

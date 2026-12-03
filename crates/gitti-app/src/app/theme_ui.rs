@@ -150,10 +150,7 @@ impl GittiApp {
                     })),
             );
         }
-        let mut note = String::from(
-            "The colours of every window, in its light and its dark half (Theme picks the \
-             half). Shared with gitty.",
-        );
+        let (title, mut note) = super::settings_view::shared_text("color_scheme", "");
         if !known {
             note.push(' ');
             note.push_str(&scheme::unknown_message(&current));
@@ -166,7 +163,7 @@ impl GittiApp {
             .child(
                 v_flex()
                     .gap(px(2.))
-                    .child(div().text_color(p.text_strong).child("Colour scheme"))
+                    .child(div().text_color(p.text_strong).child(title))
                     .child(div().text_color(p.text_muted).whitespace_normal().child(note)),
             )
             .child(list)

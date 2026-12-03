@@ -96,6 +96,10 @@ impl App {
                 let next = next_of(&ThemeChoice::ALL, self.theme);
                 self.set_theme(next);
             }
+            "color_scheme" => {
+                let next = gitti_core::scheme::next(&self.color_scheme).id.clone();
+                self.set_color_scheme(&next);
+            }
             "topo_order" => self.toggle_order(),
             "commit_list_layout" => self.set_list_layout(next_of(&CommitListLayout::ALL, self.opts.list_layout)),
             "show_sidebar" => self.toggle_sidebar(),
