@@ -212,7 +212,7 @@ impl GittiApp {
             it
         }
         let fm = gitti_core::desktop::file_manager_name();
-        let ctx = self.settings.diff_context;
+        let ctx = self.settings.diff_context.min(gitti_core::repo::DiffOptions::MAX_CONTEXT);
         vec![
             entry("Clone Repository…", "git clone", |t, w, cx| {
                 t.clone_dialog(w, cx)
@@ -301,19 +301,13 @@ impl GittiApp {
                 format!("More Context Lines ({ctx})"),
                 &crate::MoreContext,
                 cx,
-                |t, w, cx| {
-                    let n = t.settings.diff_context + 1;
-                    t.set_context_lines(n, w, cx)
-                },
+                |t, w, cx| t.step_context_lines(1, w, cx),
             ),
             keyed(
                 format!("Fewer Context Lines ({ctx})"),
                 &crate::LessContext,
                 cx,
-                |t, w, cx| {
-                    let n = t.settings.diff_context.saturating_sub(1);
-                    t.set_context_lines(n, w, cx)
-                },
+                |t, w, cx| t.step_context_lines(-1, w, cx),
             ),
             // The unchanged lines of the file at the line selection (else on screen).
             keyed("Show Whole File", &crate::ShowWholeFile, cx, |t, _, cx| {

@@ -50,6 +50,20 @@ impl Section {
     }
 }
 
+/// Bumped when a window other than the repository tabs (the merge editor) or a Settings
+/// row that such a window shows changes a saved setting: every tab and merge window
+/// observes it and reads the settings again, so none keeps a stale copy it would show or
+/// toggle from.
+#[derive(Default)]
+pub struct SettingsEpoch(u64);
+
+impl Global for SettingsEpoch {}
+
+/// Tells every window that the saved settings changed (`SettingsEpoch`).
+pub fn announce_settings_change(cx: &mut App) {
+    cx.default_global::<SettingsEpoch>().0 += 1;
+}
+
 /// A line of the shortcut list: what it does and the actions whose keys it shows, as bound
 /// in `context` (`None` = the global bindings). Keys come from the live bindings
 /// (`shortcuts::binding_texts`), so the list can't drift from them; a line whose actions
@@ -122,6 +136,9 @@ const SHORTCUTS: &[Shortcut] = shortcuts! {
 
 impl GittiApp {
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // What it shows is what is saved: the merge editor, another tab or gitty may have
+        // changed a setting since this tab read them.
+        self.reload_settings(cx);
         self.settings_open = true;
         self.settings_scroll.set_offset(point(px(0.), px(0.)));
         self.settings_focus.focus(window, cx);
@@ -164,11 +181,20 @@ impl GittiApp {
         cx.notify();
     }
 
-    pub(super) fn set_context_lines(&mut self, n: u32, window: &mut Window, cx: &mut Context<Self>) {
-        self.update_settings(cx, |s| s.diff_context = n.min(20));
+    /// More (`delta` > 0) or fewer context lines, within the limit both apps share
+    /// (`DiffOptions::MAX_CONTEXT`).
+    pub(super) fn step_context_lines(&mut self, delta: i32, window: &mut Window, cx: &mut Context<Self>) {
+        let n = gitti_core::repo::DiffOptions::step_context(self.settings.diff_context, delta);
+        self.update_settings(cx, |s| s.diff_context = n);
         self.keep_view_anchor();
         self.reload_working(window, cx);
         self.reload_detail_keep_view(cx);
+    }
+
+    /// Settings ▸ Diff ▸ Merge editor: show only the result. Open merge editors follow.
+    pub(super) fn toggle_merge_single_view(&mut self, cx: &mut Context<Self>) {
+        self.update_settings(cx, |s| s.merge_single_view = !s.merge_single_view);
+        announce_settings_change(cx);
     }
 
     pub(super) fn render_settings(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -400,22 +426,25 @@ impl GittiApp {
             setting_row(
                 p,
                 "Context lines",
-                "Unchanged lines shown around each change. The working directory keeps at least 1 so line staging works.",
+                &format!(
+                    "Unchanged lines shown around each change, up to {} (more: \"show more \
+                     lines\" in the diff, or Show Whole File). The working directory keeps at \
+                     least 1 so line staging works. Shared with gitty.",
+                    gitti_core::repo::DiffOptions::MAX_CONTEXT
+                ),
                 stepper(
                     p,
                     "ctx",
-                    s.diff_context.to_string(),
+                    s.diff_context.min(gitti_core::repo::DiffOptions::MAX_CONTEXT).to_string(),
                     cx,
-                    |this, d, w, cx| {
-                        let n = (this.settings.diff_context as i32 + d as i32).max(0) as u32;
-                        this.set_context_lines(n, w, cx)
-                    },
+                    |this, d, w, cx| this.step_context_lines(d as i32, w, cx),
                 ),
             ),
             setting_row(
                 p,
                 "Syntax highlighting",
-                "Tree-sitter highlighting of the complete old and new file versions.",
+                "Tree-sitter highlighting of the complete old and new file versions (⇧Y, View ▸ \
+                 Syntax Highlighting in Diffs). Shared with gitty.",
                 switch(p, "sw-syntax", s.syntax_highlight, cx, |this, _, cx| {
                     this.toggle_syntax(cx)
                 }),
@@ -433,6 +462,16 @@ impl GittiApp {
                     cx,
                     |this, d, _, cx| this.step_intraline_strength(d as i32, cx),
                 ),
+            ),
+            setting_row(
+                p,
+                "Merge editor: show only the result",
+                "The merge editor opens with the result alone; ours and theirs fold to a bar \
+                 above it that opens them again. The merge editor's Split / Single switch (⌥V) \
+                 changes this too. Shared with gitty (v in its merge view).",
+                switch(p, "sw-merge-single", s.merge_single_view, cx, |this, _, cx| {
+                    this.toggle_merge_single_view(cx)
+                }),
             ),
             setting_row(
                 p,

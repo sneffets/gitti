@@ -306,6 +306,13 @@ impl MergeEditor {
                     this.sync_from_editor(cx);
                 }
             }),
+            // Settings ▸ Diff ▸ Merge editor: show only the result, or another merge window.
+            cx.observe_global_in::<crate::app::SettingsEpoch>(window, |this, window, cx| {
+                let single = gitti_core::store::load_settings::<SharedSettings>().merge_single_view;
+                if single != this.single {
+                    this.show_single(single, window, cx);
+                }
+            }),
         ];
         let disk_poll = cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -568,18 +575,25 @@ impl MergeEditor {
     /// ⌥V / the toolbar switch / the folded bar: result only ↔ ours | theirs over it.
     /// Remembered for the next merge editor (gitty's too).
     fn toggle_single(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.single = !self.single;
-        // Ours / theirs fold away: with their focus no key would arrive anymore (not even ⌥V
-        // back, nor ⌘S); the result editor takes it over.
-        if self.single && self.top_focus.is_focused(window) {
-            self.editor.update(cx, |e, cx| e.focus(window, cx));
-        }
+        self.show_single(!self.single, window, cx);
         let before: SharedSettings = gitti_core::store::load_settings();
         let after = SharedSettings {
             merge_single_view: self.single,
             ..before.clone()
         };
         gitti_core::store::save_changed_settings(&before, &after);
+        // The main windows' copies (Settings ▸ Diff shows it) and other merge windows.
+        crate::app::announce_settings_change(cx);
+    }
+
+    /// Result only (`single`) or ours | theirs over it, as shown (not saved).
+    fn show_single(&mut self, single: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.single = single;
+        // Ours / theirs fold away: with their focus no key would arrive anymore (not even ⌥V
+        // back, nor ⌘S); the result editor takes it over.
+        if self.single && self.top_focus.is_focused(window) {
+            self.editor.update(cx, |e, cx| e.focus(window, cx));
+        }
         cx.notify();
     }
 

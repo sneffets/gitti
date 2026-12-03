@@ -1018,3 +1018,18 @@ fn theme_from_the_palette_and_the_terminal() {
     let blocks: Vec<&str> = out.split("\n\n").filter(|b| b.contains("bg=")).collect();
     assert!(blocks.first().is_some_and(|b| dark(b)), "Auto, no answer: {out}");
 }
+
+/// ⇧Y (shared with gitti, which also has it in the View menu) turns syntax highlighting
+/// off and on again, saved for the next start (and gitti) — no git.
+#[gitti_test::test]
+fn syntax_key_toggles_and_is_saved() {
+    let dir = fixture(&[("a.rs", "fn a() {}\n")], &[("a.rs", "fn b() {}\n")]);
+    let config = tempfile::tempdir().unwrap();
+    let out = gitty_with(dir.path(), config.path(), "120x30", "cmds;key:Y;state;cmds");
+    let st = states(&out);
+    assert!(st[0].contains("Syntax highlighting off"), "{out}");
+    assert!(cmds(&out)[1].is_empty(), "no git: {out}");
+    let out = gitty_with(dir.path(), config.path(), "120x30", "press:ctrl-p;items;press:esc;key:Y;state");
+    assert!(items(&out).contains(&"Syntax Highlighting: off"), "saved: {out}");
+    assert!(states(&out)[0].contains("Syntax highlighting on"), "{out}");
+}

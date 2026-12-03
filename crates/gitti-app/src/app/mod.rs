@@ -116,13 +116,13 @@ use crate::{
     CmdHistoryNext, CmdHistoryPrev, CommandPalette, Commit, Fetch, FocusCommitList, FocusMessage,
     ModalCancel, OpenSettings, PickerDown, PickerUp, Pull, Push, Refresh, ResetZoom, RunGitCommand,
     CopySelection, OpenInEditor, SelectNext, SelectPrev, StageSelection, StashChanges, SwitchBranch, ToggleGitLog, ToggleOrder,
-    ToggleWhitespace, ToggleWrap, UnstageSelection, ZoomDiffIn, ZoomDiffOut, ZoomIn, ZoomOut,
+    ToggleSyntax, ToggleWhitespace, ToggleWrap, UnstageSelection, ZoomDiffIn, ZoomDiffOut, ZoomIn, ZoomOut,
 };
 
 pub use change_search::ChangeSearchState;
 pub use reflog::ReflogState;
 pub use modal::AskRequest;
-pub use settings_view::{ShortcutLine, shortcut_lines};
+pub use settings_view::{SettingsEpoch, ShortcutLine, announce_settings_change, shortcut_lines};
 pub use repo_actions::AppEvent;
 pub use submodules::RetryUpdate;
 pub use spell_ui::SpellTarget;
@@ -669,6 +669,9 @@ impl GittiApp {
         // The worktree marks of every tab (`tab_marks.rs`): redraw when any changed; this
         // tab's own entry goes when it closes (it stays as it was until read again).
         cx.observe_global::<tab_marks::SharedMarks>(|_, cx| cx.notify()).detach();
+        // The merge editor (or a Settings row) changed a saved setting.
+        cx.observe_global::<settings_view::SettingsEpoch>(|this, cx| this.reload_settings(cx))
+            .detach();
         let owner = cx.entity_id().as_u64();
         cx.on_release(move |_, cx| {
             if cx.has_global::<tab_marks::SharedMarks>() {
@@ -3168,6 +3171,10 @@ impl GittiApp {
         }
     }
 
+    fn on_toggle_syntax(&mut self, _: &ToggleSyntax, _: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_syntax(cx);
+    }
+
     fn on_toggle_wrap(&mut self, _: &ToggleWrap, _: &mut Window, cx: &mut Context<Self>) {
         self.toggle_wrap(cx);
     }
@@ -3306,6 +3313,11 @@ impl GittiApp {
     pub(super) fn toggle_syntax(&mut self, cx: &mut Context<Self>) {
         self.update_settings(cx, |s| s.syntax_highlight = !s.syntax_highlight);
         self.schedule_highlight(cx);
+        self.set_info(if self.settings.syntax_highlight {
+            "Syntax highlighting on"
+        } else {
+            "Syntax highlighting off"
+        });
     }
 
     pub(super) fn toggle_wrap(&mut self, cx: &mut Context<Self>) {
@@ -3962,6 +3974,7 @@ impl Render for GittiApp {
             .on_action(cx.listener(Self::on_picker_down))
             .on_action(cx.listener(Self::on_toggle_git_log))
             .on_action(cx.listener(Self::on_toggle_wrap))
+            .on_action(cx.listener(Self::on_toggle_syntax))
             .on_action(cx.listener(Self::on_toggle_whitespace))
             .on_action(cx.listener(Self::on_run_git_command))
             .on_action(cx.listener(Self::on_open_settings))

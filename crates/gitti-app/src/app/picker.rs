@@ -643,9 +643,10 @@ impl GittiApp {
                     "Toggle Syntax Highlighting ({})",
                     on_off(s.syntax_highlight)
                 ),
-                "",
+                k(&crate::ToggleSyntax),
                 |t, _, cx| t.toggle_syntax(cx),
-            ),
+            )
+            .act(&crate::ToggleSyntax),
             item(
                 format!("Toggle Spell Checking ({})", on_off(s.spell_check)),
                 "",

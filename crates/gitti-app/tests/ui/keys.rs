@@ -1323,6 +1323,19 @@ fn view_keys(ui: &mut Ui) {
         let was = ui.ui_state().wrap_lines;
         k0(ui, key, "wrap toggled", |s| s.wrap_lines != was);
     }
+    // ⇧Y (shared with gitty) and View ▸ Syntax Highlighting in Diffs.
+    for key in ["shift-y", "action:gitti::ToggleSyntax"] {
+        let was = ui.ui_state().syntax_highlight;
+        let now = if let Some(action) = key.strip_prefix("action:") {
+            ui.step(&format!("action:{action}"));
+            ui.ui_state()
+        } else {
+            k0(ui, key, "syntax highlighting toggled", |s| s.syntax_highlight != was)
+        };
+        if now.syntax_highlight == was {
+            ui.fail(format!("`{key}`: syntax highlighting not toggled"));
+        }
+    }
     let f0_lines = |s: &UiState| s.rows.iter().any(|r| r.starts_with("line Unstaged f0.txt"));
     if !f0_lines(&ui.ui_state()) {
         ui.fail("the whitespace change of f0.txt is not shown".into());
@@ -1597,7 +1610,26 @@ fn merge_editor_keys(ui: &mut Ui) {
         if first.single != single {
             ui.fail(format!("merge `{k}`: single view {}, expected {single}", first.single));
         }
+        // The main window's copy follows (Settings ▸ Diff shows it).
+        if ui.ui_state().merge_single_view != single {
+            ui.fail(format!("merge `{k}`: the main window still has the old single view"));
+        }
     }
+    // Settings ▸ Diff ▸ Merge editor: show only the result — saved, and the open merge
+    // editor follows.
+    ui.step("settings:diff");
+    for single in [true, false] {
+        ui.click_setting("setting:sw-merge-single");
+        let saved = gitti_core::store::load_settings::<gitti_core::store::SharedSettings>()
+            .merge_single_view;
+        let shown = merge(ui).single;
+        if saved != single || shown != single {
+            ui.fail(format!(
+                "Settings merge single: saved {saved}, merge editor {shown}, expected {single}"
+            ));
+        }
+    }
+    ui.step("key:escape");
     ui.cx.update(testing::merge_focus_top);
     key(ui, "1");
     key(ui, "secondary-s");

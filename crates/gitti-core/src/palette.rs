@@ -82,6 +82,7 @@ pub const MENU_COMMANDS: &[MenuCommand] = &[
     both("ToggleChangesTree", "Changes as Tree"),
     both("ToggleTreeStyle", crate::rows::TREE_STYLE_LABEL),
     both("ToggleWhitespace", "Ignore Whitespace"),
+    both("ToggleSyntax", "Syntax Highlighting"),
     both("MoreContext", "More Context Lines"),
     both("LessContext", "Fewer Context Lines"),
     both("ShowWholeFile", "Show Whole File"),

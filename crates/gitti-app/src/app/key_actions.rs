@@ -30,14 +30,8 @@ impl GittiApp {
             this.stage_everything(false, w, cx)
         }))
         .on_action(cx.listener(|this, _: &DiscardAll, w, cx| this.discard_all(w, cx)))
-        .on_action(cx.listener(|this, _: &MoreContext, w, cx| {
-            let n = this.settings.diff_context + 1;
-            this.set_context_lines(n, w, cx)
-        }))
-        .on_action(cx.listener(|this, _: &LessContext, w, cx| {
-            let n = this.settings.diff_context.saturating_sub(1);
-            this.set_context_lines(n, w, cx)
-        }))
+        .on_action(cx.listener(|this, _: &MoreContext, w, cx| this.step_context_lines(1, w, cx)))
+        .on_action(cx.listener(|this, _: &LessContext, w, cx| this.step_context_lines(-1, w, cx)))
         .on_action(cx.listener(|this, _: &ErrorDetails, w, cx| {
             this.show_error_details(w, cx);
         }))

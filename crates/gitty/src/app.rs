@@ -956,7 +956,7 @@ impl App {
             trust_offered: false,
             opts: ViewOpts {
                 ignore_whitespace: settings.ignore_whitespace,
-                context: settings.diff_context,
+                context: settings.diff_context.min(gitti_core::repo::DiffOptions::MAX_CONTEXT),
                 topo: settings.topo_order,
                 wrap: settings.wrap_lines,
                 syntax: settings.syntax_highlight,
@@ -1065,7 +1065,7 @@ impl App {
             return;
         }
         let diffs_changed = loaded.ignore_whitespace != self.opts.ignore_whitespace
-            || loaded.diff_context != self.opts.context;
+            || loaded.diff_context.min(gitti_core::repo::DiffOptions::MAX_CONTEXT) != self.opts.context;
         let order_changed = loaded.topo_order != self.opts.topo;
         let wrap_changed = loaded.wrap_lines != self.opts.wrap;
         let syntax_changed = loaded.syntax_highlight != self.opts.syntax;
@@ -1088,7 +1088,7 @@ impl App {
     fn apply_settings(&mut self, s: &SharedSettings) {
         self.opts = ViewOpts {
             ignore_whitespace: s.ignore_whitespace,
-            context: s.diff_context,
+            context: s.diff_context.min(gitti_core::repo::DiffOptions::MAX_CONTEXT),
             topo: s.topo_order,
             wrap: s.wrap_lines,
             syntax: s.syntax_highlight,
@@ -4373,10 +4373,13 @@ impl App {
             })
             .same_as('w', Command::ToggleWrap),
         );
-        items.push(MenuItem::new(
-            format!("Syntax Highlighting: {}", on_off(self.opts.syntax)),
-            |app| app.toggle_syntax(),
-        ));
+        items.push(
+            MenuItem::new(
+                format!("Syntax Highlighting: {}", on_off(self.opts.syntax)),
+                |app| app.toggle_syntax(),
+            )
+            .same_as('Y', Command::ToggleSyntax),
+        );
         if self.compare.mode.is_some() {
             items.push(MenuItem::separator());
             items.extend(self.compare_menu_items());
@@ -4430,9 +4433,9 @@ impl App {
                 KC::ToggleWrap,
                 |app: &mut App| app.toggle_wrap(),
             ),
-            PickItem::new(
+            PickItem::cmd(
                 format!("Syntax Highlighting: {}", on_off(self.opts.syntax)),
-                "",
+                KC::ToggleSyntax,
                 |app: &mut App| app.toggle_syntax(),
             ),
             PickItem::cmd(
@@ -4655,6 +4658,11 @@ impl App {
     pub fn toggle_syntax(&mut self) {
         self.opts.syntax = !self.opts.syntax;
         self.schedule_highlight();
+        self.set_info(if self.opts.syntax {
+            "Syntax highlighting on"
+        } else {
+            "Syntax highlighting off"
+        });
     }
 
     /// Shows `theme` with the terminal's background for Auto (the colour depth stays).
@@ -4700,7 +4708,7 @@ impl App {
     }
 
     pub fn change_context(&mut self, delta: i32) {
-        self.opts.context = (self.opts.context as i32 + delta).clamp(0, 50) as u32;
+        self.opts.context = gitti_core::repo::DiffOptions::step_context(self.opts.context, delta);
         self.set_info(format!("Context lines: {}", self.opts.context));
         self.keep_view_anchor();
         self.reload_diffs();
