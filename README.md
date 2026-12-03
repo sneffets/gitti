@@ -146,10 +146,23 @@ finds every command.
 
 ## Getting started
 
-There are no binary releases yet — build from source. You need **git 2.36 or newer** and a
-current **Rust** toolchain (edition 2024).
+Both apps need **git 2.36 or newer**. Download a release or build from source (a current
+**Rust** toolchain, edition 2024).
 
-### Installation
+### Downloads
+
+The [releases page](https://github.com/sneffets/gitti/releases) has one archive per app and
+platform: `gitti-…` (the GUI) and `gitty-…` (the terminal UI) for Windows (x86_64), macOS
+(universal: Apple silicon and Intel) and Linux (x86_64, glibc 2.35 or newer). A README.txt
+in each says how to install it (macOS: move gitti.app into Applications). Every file has a build provenance attestation and a line in
+`SHA256SUMS`: see [verifying a download](RELEASING.md#verifying-a-download).
+
+The macOS downloads are not notarized yet: macOS refuses to open gitti the first time. Then
+choose System Settings ▸ Privacy & Security ▸ **Open Anyway**, or run
+`xattr -dr com.apple.quarantine /Applications/gitti.app` — or build it yourself as below.
+[Code signing policy](CODE_SIGNING_POLICY.md).
+
+### Installation from source
 
 **Install with icon:** 
 
