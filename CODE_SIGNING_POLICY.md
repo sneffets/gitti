@@ -29,8 +29,9 @@ specifically requested by the user or the person installing or operating it.
 
 In detail: gitti and gitty run the git command-line program on the repositories you open. git
 talks to the remotes you configure (fetch, pull, push) when you ask it to, with your own
-credentials and settings. gitti asks GitHub's public API for someone's public signing keys
-only when you request that to check a commit signature. There is no telemetry, no update
+credentials and settings. gitti asks a code hosting server's public API (GitHub, GitLab, Gitea,
+Forgejo) for someone's public signing keys only when you request that to check commit
+signatures, and opens a remote's web page in your browser only when you choose to. There is no telemetry, no update
 check and no crash reporting.
 
 ## Verifying a download
