@@ -76,6 +76,7 @@ pub fn main() {
         ("keyboard_layout", keyboard_layout),
         ("text_antialiasing", text_antialiasing),
         ("theme_choice", theme_choice),
+        ("settings_list_choices", settings_list_choices),
         ("theme_menu", theme_menu),
     ];
     common::run(tests, |name| {
@@ -2506,6 +2507,35 @@ fn theme_choice(ui: &mut Ui) {
         }
     }
     ui.step("action:gitti::ThemeDark");
+}
+
+/// Settings ▸ History & Sidebar: the commit list rows and the branch orders (also in the
+/// View menu and the sidebar's section menus) are chosen there too, saved and shared with
+/// gitty. Ends with the defaults.
+fn settings_list_choices(ui: &mut Ui) {
+    use gitti_core::branch_order::BranchSort;
+    use gitti_core::list_layout::CommitListLayout;
+    use gitti_core::store::{SharedSettings, load_settings};
+    ui.step("settings:history");
+    let saved = || {
+        let s: SharedSettings = load_settings();
+        (s.commit_list_layout, s.branch_sort, s.remote_branch_sort)
+    };
+    for (chip, want) in [
+        ("list-layout-two", (CommitListLayout::TwoLines, BranchSort::Name, BranchSort::Name)),
+        ("branch-sort-recent", (CommitListLayout::TwoLines, BranchSort::Recent, BranchSort::Name)),
+        ("remote-sort-date", (CommitListLayout::TwoLines, BranchSort::Recent, BranchSort::Date)),
+        ("list-layout-auto", (CommitListLayout::Auto, BranchSort::Recent, BranchSort::Date)),
+        ("branch-sort-name", (CommitListLayout::Auto, BranchSort::Name, BranchSort::Date)),
+        ("remote-sort-name", (CommitListLayout::Auto, BranchSort::Name, BranchSort::Name)),
+    ] {
+        ui.click_setting(chip);
+        let got = saved();
+        if got != want {
+            ui.fail(format!("{chip}: saved {got:?}, expected {want:?}"));
+        }
+    }
+    ui.step("key:escape");
 }
 
 /// View ▸ Dark / Light Theme switch at once; the light window keeps the layout

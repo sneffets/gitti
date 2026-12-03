@@ -1073,13 +1073,13 @@ fn main_worktree_alone(ui: &mut Ui) {
         fail!(ui, "Copy SHA copied {copied:?}, HEAD is {head}; menu {labels:?}");
     }
     // The setting off: the section goes; on again: back.
-    ui.step("settings:appearance");
+    ui.step("settings:history");
     ui.click_setting("setting:sw-main-wt");
     ui.step("key:escape");
     if visible(&ui.frame(), "side-section:worktrees") {
         ui.fail("the setting is off, the WORKTREES section is still there".into());
     }
-    ui.step("settings:appearance");
+    ui.step("settings:history");
     ui.click_setting("setting:sw-main-wt");
     ui.step("key:escape");
     if !visible(&ui.frame(), row) {
