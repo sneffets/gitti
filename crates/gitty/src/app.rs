@@ -469,6 +469,8 @@ pub struct App {
     pub pal: Palette,
     /// The theme setting (shared with gitti); `pal` shows it ([`App::apply_theme`]).
     pub theme: gitti_core::theme_choice::ThemeChoice,
+    /// The colour scheme setting (shared with gitti, an id of `gitti_core::scheme`).
+    pub color_scheme: String,
     /// The terminal's background as asked at start (`terminal_bg::detect`), for the Auto
     /// theme; `None` = it didn't say (dark then).
     pub term_bg: Option<gitti_core::theme_choice::Appearance>,
@@ -845,8 +847,9 @@ impl App {
         Self {
             repo,
             tx,
-            pal: Palette::for_appearance(settings.theme.resolve(None), ColorDepth::TrueColor),
+            pal: Palette::new(&settings.color_scheme, settings.theme.resolve(None), ColorDepth::TrueColor),
             theme: settings.theme,
+            color_scheme: settings.color_scheme.clone(),
             term_bg: None,
             history: Arc::default(),
             history_full: false,
@@ -1007,6 +1010,10 @@ impl App {
         );
         self.first_read();
         self.load_draft();
+        // A stored colour scheme this version doesn't have: the default is shown.
+        if gitti_core::scheme::find(&self.color_scheme).is_none() {
+            self.set_info(gitti_core::scheme::unknown_message(&self.color_scheme));
+        }
         // A git older than the supported minimum: said once, stays until the next action.
         if let Some(warning) = gitti_core::caps::GitCaps::get().warning() {
             self.set_error(warning);
@@ -1044,7 +1051,7 @@ impl App {
             changes_as_tree: self.changes_tree,
             tree_style: self.tree_style,
             theme: self.theme,
-            color_scheme: gitti_core::scheme::DEFAULT.to_string(),
+            color_scheme: self.color_scheme.clone(),
         }
     }
 
@@ -1112,8 +1119,9 @@ impl App {
             self.rebuild_rows();
         }
         self.tree_style = s.tree_style;
-        if self.theme != s.theme {
+        if self.theme != s.theme || self.color_scheme != s.color_scheme {
             self.theme = s.theme;
+            self.color_scheme = s.color_scheme.clone();
             self.apply_theme();
         }
         self.log_reads = s.log_show_reads;
@@ -4485,6 +4493,18 @@ impl App {
                 app.set_theme(t)
             })
         }));
+        // The colour scheme (gitti: also View ▸ Colour Scheme and its settings).
+        items.extend(gitti_core::scheme::all().iter().map(|s| {
+            let id = s.id.clone();
+            PickItem::new(s.palette_label(&self.color_scheme), s.summary.as_str(), move |app: &mut App| {
+                app.set_color_scheme(&id)
+            })
+        }));
+        let next = gitti_core::scheme::next(&self.color_scheme);
+        let next_id = next.id.clone();
+        items.push(PickItem::new("Next Colour Scheme", next.name.as_str(), move |app: &mut App| {
+            app.set_color_scheme(&next_id)
+        }));
         // The sidebar's branch order and the multi-branch deletes (`app/branch_cmds.rs`).
         items.extend(self.branch_palette_items());
         items.extend([
@@ -4658,12 +4678,25 @@ impl App {
         self.schedule_highlight();
     }
 
-    /// Shows `theme` with the terminal's background for Auto (the colour depth stays).
+    /// Shows `theme` (with the terminal's background for Auto) in `color_scheme`; the
+    /// colour depth stays.
     pub fn apply_theme(&mut self) {
         let shown = self.theme.resolve(self.term_bg);
-        if self.pal.appearance != shown {
-            self.pal = Palette::for_appearance(shown, self.pal.depth);
+        let id = gitti_core::scheme::or_default(&self.color_scheme).id.as_str();
+        if (self.pal.appearance, self.pal.scheme) != (shown, id) {
+            self.pal = Palette::new(id, shown, self.pal.depth);
         }
+    }
+
+    /// Palette "Colour Scheme: …" (stored, shared with gitti).
+    pub fn set_color_scheme(&mut self, id: &str) {
+        let Some(s) = gitti_core::scheme::find(id) else {
+            self.set_info(gitti_core::scheme::unknown_message(id));
+            return;
+        };
+        self.color_scheme = s.id.clone();
+        self.apply_theme();
+        self.set_info(s.chosen_message());
     }
 
     /// Palette "Auto / Light / Dark Theme" (stored, shared with gitti; gitti's System is

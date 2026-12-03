@@ -1018,3 +1018,26 @@ fn theme_from_the_palette_and_the_terminal() {
     let blocks: Vec<&str> = out.split("\n\n").filter(|b| b.contains("bg=")).collect();
     assert!(blocks.first().is_some_and(|b| dark(b)), "Auto, no answer: {out}");
 }
+
+/// The colour scheme: "Colour Scheme: Nord" in the palette switches at once (the status
+/// line names it) and is stored in the settings shared with gitti, so the next run starts
+/// in it.
+#[gitti_test::test]
+fn colour_scheme_from_the_palette_is_shared() {
+    let dir = repo();
+    let d = dir.path();
+    let config = tempfile::tempdir().unwrap();
+    let env = [("GITTY_TERMINAL_BG", "dark")];
+    // Nord's dark ground, gitti's own.
+    let (nord, gitti) = ("bg=Rgb(46, 52, 64)", "bg=Rgb(47, 55, 65)");
+    let script = "cells:3;key:ctrl-p;type:colour scheme: nord;key:enter;cells:3;state";
+    let out = gitty_env(d, config.path(), "120x12", &env, script);
+    let blocks: Vec<&str> = out.split("\n\n").filter(|b| b.contains("bg=")).collect();
+    assert!(blocks.len() >= 2, "{out}");
+    assert!(blocks[0].contains(gitti) && !blocks[0].contains(nord), "before: {out}");
+    assert!(blocks[1].contains(nord) && !blocks[1].contains(gitti), "Nord: {out}");
+    assert!(out.contains("Colour scheme: Nord"), "status: {out}");
+    // The next run starts in Nord (stored as gitti stores it).
+    let out = gitty_env(d, config.path(), "120x12", &env, "cells:3");
+    assert!(out.contains(nord), "stored: {out}");
+}

@@ -41,7 +41,7 @@ const LOG_H: u16 = 10;
 pub fn draw(f: &mut Frame, app: &mut App) {
     draw_frame(f, app);
     // Terminals without 24-bit colour: the frame mapped down (`theme::reduce`).
-    crate::theme::reduce(f.buffer_mut(), app.pal.depth);
+    crate::theme::reduce(f.buffer_mut(), &app.pal);
 }
 
 fn draw_frame(f: &mut Frame, app: &mut App) {
