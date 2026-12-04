@@ -584,7 +584,7 @@ impl Modal {
     }
 
     /// A picker whose entries' hints are long descriptions: shown for the entry under the
-    /// cursor above the list (up to three lines), not in the rows.
+    /// cursor above the list (up to seven lines, its own line breaks kept), not in the rows.
     pub fn described(title: impl Into<String>, items: Vec<PickItem>) -> Self {
         let mut m = Self::picker(title, items);
         if let Modal::Picker { describe, .. } = &mut m {

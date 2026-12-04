@@ -229,10 +229,8 @@ pub const ROWS: &[Row] = &[
         Tools,
         "Editor",
         Dialog,
-        "Command for \"Open in Editor\". {file} and {line} are replaced, e.g. subl \
-         {file}:{line} · code -g {file}:{line}. Known editors (code, subl, zed, nvim, …) also \
-         work without placeholders; empty = $VISUAL / $EDITOR as git uses them, else the \
-         system's default app.",
+        "\"Open in Editor\" opens a file at a line with this command; empty: $VISUAL / \
+         $EDITOR as git uses them, else the system's default app.",
     ),
     row(
         "terminal_command",

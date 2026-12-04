@@ -3836,12 +3836,15 @@ fn draw_modal(f: &mut Frame, screen: Rect, app: &mut App, p: &Palette) {
             cursor = Some((input.x + 3 + query.cursor().1 as u16, input.y));
             // What was searched / a hint (search pickers), up to three lines; a described
             // picker: what the entry under the cursor does.
-            const DESCRIBED_LINES: usize = 5;
+            // Seven: the longest (the editor: what it does, what runs now with its command) whole.
+            const DESCRIBED_LINES: usize = 7;
             let selected_hint = filtered.get(*sel).map(|&i| items[i].hint.as_str());
             let note_text = if *describe { selected_hint.or(note.as_deref()) } else { note.as_deref() };
             let note_lines = note_text
                 .map(|n| {
-                    let mut l = word_wrap(n, inner.width.saturating_sub(2) as usize);
+                    // Its own line breaks kept (the editor row: what runs now).
+                    let mut l: Vec<String> =
+                        n.lines().flat_map(|l| word_wrap(l, inner.width.saturating_sub(2) as usize)).collect();
                     l.truncate(if *describe { DESCRIBED_LINES } else { 3 });
                     l
                 })

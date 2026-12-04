@@ -73,7 +73,8 @@ impl App {
         }
     }
 
-    /// A row's description, with what is gitty's own about it.
+    /// A row's description, with what is gitty's own about it; the editor's adds on lines
+    /// of their own what runs now and where it comes from (its value cut off in the row).
     fn settings_row_text(&self, row: &Row) -> String {
         let mut text = row.text();
         let extra = match row.id {
@@ -82,6 +83,10 @@ impl App {
             _ => "",
         };
         text.push_str(extra);
+        if row.id == "editor_command" {
+            text.push('\n');
+            text.push_str(&gitti_core::editor::effective_now(&self.editor_command, true).description());
+        }
         if row.control == Control::Stepper {
             text.push_str(" ⏎ asks for the number.");
         }

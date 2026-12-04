@@ -148,25 +148,61 @@ impl Effective {
         }
     }
 
-    /// What it does, in a sentence (Settings row, gitty's chooser).
+    /// Where the command comes from, in words, for the line after it ("Runs now: `vim` —
+    /// from $EDITOR (the setting is empty), as git does.").
+    pub fn origin(&self) -> String {
+        match &self.source {
+            Source::Setting => "from this setting".into(),
+            Source::Env(var) => format!("from ${var} (the setting is empty), as git does"),
+            Source::System if self.skipped.is_some() => {
+                "the setting is empty, no $VISUAL / $EDITOR that can run here".into()
+            }
+            Source::System => "the setting is empty, no $VISUAL / $EDITOR set".into(),
+        }
+    }
+
+    /// What runs now, a line of its own: "Runs now: `subl` — from this setting.",
+    /// "Runs now: the system's default app for the file — …".
+    pub fn now_line(&self) -> String {
+        match &self.source {
+            Source::System => format!("Runs now: the system's default app for the file — {}.", self.origin()),
+            _ => format!("Runs now: `{}` — {}.", self.command, self.origin()),
+        }
+    }
+
+    /// The `$VISUAL` / `$EDITOR` passed over ([`Effective::skipped`]), a line of its own.
+    pub fn skipped_note(&self) -> Option<String> {
+        self.skipped.as_ref().map(|(var, value)| {
+            format!(
+                "${var} (`{value}`) is a terminal editor, which needs a terminal: gitty runs \
+                 it, gitti passes it over. For gitti, set it with a terminal around it: \
+                 ghostty -e nvim +{{line}} {{file}}."
+            )
+        })
+    }
+
+    /// What it does: [`Effective::now_line`], then [`Effective::skipped_note`] on a line of
+    /// its own (the chooser's live text, gitty's Settings…).
     pub fn description(&self) -> String {
-        let mut s = match &self.source {
-            Source::Setting => format!("Open in Editor runs `{}`.", self.command),
-            Source::Env(var) => format!(
-                "The setting is empty, so Open in Editor runs ${var} (`{}`), as git does.",
-                self.command
-            ),
-            Source::System => "Open in Editor opens files in the system's default app for them.".into(),
-        };
-        if let Some((var, value)) = &self.skipped {
-            s.push_str(&format!(
-                " ${var} (`{value}`) is a terminal editor, which needs a terminal: gitty runs \
-                 it, gitti passes it over."
-            ));
+        let mut s = self.now_line();
+        if let Some(note) = self.skipped_note() {
+            s.push('\n');
+            s.push_str(&note);
         }
         s
     }
 }
+
+/// How the editor command is written, one line each — for the choosers (gitti's Editor
+/// dialog, gitty's Editor Command), where it is typed. A terminal editor's wrapper is each
+/// app's own line.
+pub const COMMAND_HELP: &[&str] = &[
+    "{file} and {line} are replaced: subl {file}:{line} · code -g {file}:{line} · \
+     nvim +{line} {file}.",
+    "Known editors (code, subl, zed, nvim, …) also work without placeholders: the file and \
+     line are added in their syntax.",
+    "Empty: $VISUAL / $EDITOR as git uses them, else the system's default app.",
+];
 
 /// The editor command for "Open in Editor": the setting when set, else `$VISUAL`, else
 /// `$EDITOR` (set but blank counts as unset), else the system's default app. Without a
@@ -306,6 +342,20 @@ mod tests {
         let e = effective("  ", &env(Some(""), Some("nano")), false);
         assert_eq!(e.source, Source::System);
         assert!(e.description().contains("$EDITOR (`nano`) is a terminal editor"), "{}", e.description());
+        // Each on a line of its own: what runs, where from; the editor passed over.
+        assert_eq!(
+            e.now_line(),
+            "Runs now: the system's default app for the file — the setting is empty, no \
+             $VISUAL / $EDITOR that can run here."
+        );
+        assert_eq!(e.description().lines().count(), 2);
+        let e = effective("", &env(Some("vim"), Some("code -w")), false);
+        assert_eq!(
+            e.now_line(),
+            "Runs now: `code -w` — from $EDITOR (the setting is empty), as git does."
+        );
+        let e = effective("subl {file}:{line}", &env(None, None), false);
+        assert_eq!(e.description(), "Runs now: `subl {file}:{line}` — from this setting.");
         let e = effective("", &env(None, None), true);
         assert_eq!((e.label().as_str(), e.skipped), ("System default", None));
     }

@@ -67,6 +67,7 @@ pub fn main() {
         ("ref_badges_sweep", ref_badges_sweep),
         ("delete_conflict_choices", delete_conflict_choices),
         ("tree_sweep", tree_sweep),
+        ("settings_rows_sweep", settings_rows_sweep),
     ];
     common::run(tests, |name| {
         if name == "merge_sync_scroll" {
@@ -2291,6 +2292,82 @@ fn clone_clipboard_note(ui: &mut Ui) {
         ui.quick("cancel");
     }
     reset_point(ui);
+}
+
+/// Settings at the sweep points with a long editor command (a path with spaces, quoted):
+/// in every section no control squeezes its row's text (invariant 10); the Editor row's
+/// button stays short, the command is on a line of its own in the text column, cut off
+/// rather than wider than it. With the setting empty and `$EDITOR` a terminal editor
+/// (gitti passes it over), the row says so on a line of its own.
+fn settings_rows_sweep(ui: &mut Ui) {
+    use gitti_core::store::save_changed_settings;
+    let long = r#""/Applications/My Editor.app/Contents/SharedSupport/bin/edit" "{file}:{line}""#;
+    let set = |cmd: &str| {
+        save_changed_settings(
+            // (Any other value before: only what differs is written.)
+            &serde_json::json!({ "editor_command": format!("{cmd}x") }),
+            &serde_json::json!({ "editor_command": cmd }),
+        )
+    };
+    set(long);
+    let sections = ["appearance", "history", "diff", "editor", "git command", "git config", "keyboard"];
+    for pt in points() {
+        let ctx = set_point(ui, pt);
+        for section in sections {
+            ui.step(&format!("settings:{section}"));
+            let p = ui.check(&format!("{ctx}, settings {section}"));
+            if section != "editor" {
+                continue;
+            }
+            match (
+                find(&p, "setting-row:Editor"),
+                find(&p, "setting-text:Editor"),
+                find(&p, "setting:editor"),
+                find(&p, "setting:editor-now-code"),
+            ) {
+                (Some(row), Some(text), Some(button), Some(code)) => {
+                    let w = |b: &Probe| f32::from(b.bounds.size.width);
+                    // "Change…": a few characters wide, whatever the command.
+                    if w(button) > 10. * (pt.1).0 {
+                        ui.fail(format!("{ctx}: the Editor button is {} of {} px", w(button), w(row)));
+                    }
+                    if code.bounds.top() < text.bounds.top() || w(code) > w(text) + 1.5 {
+                        ui.fail(format!("{ctx}: the command {:?} not inside the text {:?}", code.bounds, text.bounds));
+                    }
+                }
+                other => ui.fail(format!("{ctx}: Editor row parts missing: {:?}", other.3.map(|c| c.bounds))),
+            }
+        }
+        ui.step("key:escape");
+    }
+    reset_point(ui);
+    // Empty: $EDITOR = vim is passed over, said on a line of its own.
+    set("");
+    let saved: Vec<_> = ["VISUAL", "EDITOR"].iter().map(|k| (*k, std::env::var_os(k))).collect();
+    // SAFETY: the scenarios run one after the other on this thread; nothing else reads
+    // the environment meanwhile.
+    unsafe {
+        std::env::remove_var("VISUAL");
+        std::env::set_var("EDITOR", "vim");
+    }
+    ui.step("settings:editor");
+    let p = ui.check("EDITOR=vim, settings editor");
+    if find(&p, "setting:editor-skipped").is_none() {
+        ui.fail("EDITOR=vim: no note that it is passed over".into());
+    }
+    if find(&p, "setting:editor-now-code").is_some() {
+        ui.fail("EDITOR=vim: a command shown as running".into());
+    }
+    ui.step("key:escape");
+    for (k, v) in saved {
+        // SAFETY: as above.
+        unsafe {
+            match v {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
+            }
+        }
+    }
 }
 
 /// Dialogs at the sweep points (the most cramped: 800x500 with fonts 28/32): the dialog
