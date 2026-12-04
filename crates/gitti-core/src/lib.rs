@@ -42,6 +42,7 @@ pub mod folder_tree;
 pub mod forge;
 pub mod fs_paths;
 pub mod git_cli;
+pub mod git_editor;
 pub mod git_settings;
 pub mod keybar;
 pub mod keys;

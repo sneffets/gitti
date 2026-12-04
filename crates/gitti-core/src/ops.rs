@@ -583,10 +583,11 @@ impl Repo {
 
     // ------------------------------------------------------------ free-form commands
 
-    /// Runs a user-typed git command (arguments without the leading `git`).
+    /// Runs a user-typed git command (arguments without the leading `git`); the user's
+    /// editor only when it has a window that waits ([`Repo::user_git`]).
     pub fn run_user_command(&self, args: &[String]) -> Result<String> {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let o = self.git().run_logged(&args, None, true)?;
+        let o = self.user_git().run_logged(&args, None, true)?;
         let text = format!("{}{}", o.stdout_str(), o.stderr)
             .trim_end()
             .to_string();

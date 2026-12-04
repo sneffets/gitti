@@ -108,3 +108,35 @@ fn tag_menu_and_delete_from_the_edit_form() {
     assert!(st[1].contains("Deleted the custom command"), "{out}");
     assert_eq!(lists.last().unwrap(), &vec!["New Custom Command…"], "{out}");
 }
+
+/// A custom command `git commit` without -m, with a terminal editor ($GIT_EDITOR=vim):
+/// gitty runs it in the background without the terminal, so git fails at once and the
+/// error says what happened and what to do — it never hangs.
+#[gitti_test::test]
+fn commit_without_message_fails_fast_with_a_terminal_editor() {
+    let dir = fixture(&[("a.txt", "a\n")], &[]);
+    let d = dir.path();
+    let script = format!(
+        "press:ctrl-p;{}key:enter;key:enter;\
+         paste:Quick note;press:tab;paste:commit --allow-empty;press:tab;press:tab;press:tab;press:space;key:enter;\
+         press:ctrl-p;{}key:enter;state;dump",
+        presses("custom commands"),
+        presses("quick note"),
+    );
+    let config = tempfile::tempdir().unwrap();
+    let env = [
+        ("GIT_EDITOR", "vim"),
+        ("GIT_AUTHOR_NAME", "Jane"),
+        ("GIT_AUTHOR_EMAIL", "jane@example.com"),
+        ("GIT_COMMITTER_NAME", "Jane"),
+        ("GIT_COMMITTER_EMAIL", "jane@example.com"),
+    ];
+    let out = gitty_env(d, config.path(), "160x45", &env, &script);
+    // The status names the editor first (the whole text behind e).
+    let st = states(&out);
+    assert!(
+        st[0].contains("Quick note failed (git exited with 1) error: git wanted a text editor for a \
+             message, but `vim` (from $GIT_EDITOR) runs in a terminal"),
+        "{out}"
+    );
+}
