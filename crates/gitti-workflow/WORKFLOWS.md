@@ -364,6 +364,7 @@ working tree or the index while the app shows an older state.
 | TG-05 | Tag name already exists | Create Tag… `v1` again | refused in plain words before git | `wf_tags::tg05_an_existing_tag_name_is_refused_before_git` | `wf_tags::tg05_an_existing_name_is_refused_in_the_dialog` | `wf_tags::tg05_an_existing_name_is_refused_in_the_dialog` |
 | TG-06 | Tags on tags / non-commits | — | listed and shown | `repo_shapes::tags_on_tags_and_on_non_commits` | `wf_tags::tg06_tags_of_tags_and_blobs_listed_and_shown` | `wf_tags::tg06_tags_of_tags_and_blobs_listed_and_shown` |
 | TG-07 | Tag a detached commit | HEAD detached; Create Tag at HEAD… with a multi-line message (a `#` line) | annotated tag of that commit, message as typed; HEAD stays detached | `wf_tags::tg07_tag_a_detached_commit` | `wf_tags::tg07_tag_a_detached_commit` | `wf_tags::tg07_tag_a_detached_commit` |
+| TG-08 | Create a tag while `tag.gpgSign` is on | Create Tag… without a message; then with one; then "Don't sign this tag" | the dialog says git signs every tag and a signed tag needs a message; Create unavailable without one (no git, no editor, no hang); unsigned: lightweight tag created | `wf_tags::tg08_tags_under_tag_gpgsign` | `wf_tags::tg08_a_signed_tag_needs_a_message_or_no_signature` | `wf_tags::tg08_a_signed_tag_needs_a_message_or_no_signature` |
 
 ## RM — Remotes (local bare remote)
 
@@ -535,7 +536,7 @@ checks these numbers against the rows.
 | RV revert | 8 | 8 | 8 | 8 |
 | RB rebase | 9 | 9 | 9 | 9 |
 | RS reset / restore | 11 | 11 | 11 | 11 |
-| TG tags | 7 | 7 | 7 | 7 |
+| TG tags | 8 | 8 | 8 | 8 |
 | RM remotes | 19 | 18 | 17 | 19 |
 | WT worktrees | 8 | 8 | 8 | 8 |
 | SM submodules | 8 | 8 | 8 | 8 |
@@ -548,7 +549,7 @@ checks these numbers against the rows.
 | BG big / many | 5 | 5 | 4 | 4 |
 | NU non-UTF-8 | 8 | 8 | 8 | 8 |
 | FS paths | 8 | 8 | 8 | 8 |
-| **Total** | **282** | **272** | **262** | **263** |
+| **Total** | **283** | **273** | **263** | **264** |
 
 The release suite (`release-tests/`) holds older, slower duplicates of several of these
 and the randomized `staging_fuzz`; it is not counted here.

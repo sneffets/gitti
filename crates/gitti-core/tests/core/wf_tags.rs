@@ -91,3 +91,54 @@ fn tg06_fixture_reads_as_git_writes_it() {
     assert_eq!(d.annotated.map(|a| a.message.trim_end().to_string()).as_deref(), Some(wf::OUTER_MESSAGE));
     wf::expect(dir, &s).unwrap();
 }
+
+/// TG-08: with `tag.gpgSign` on, a tag without a message is refused before git (git would
+/// ask an editor for the message and hang); git itself asking for one fails at once
+/// instead of waiting (the default `GIT_EDITOR`). Unsigned (`--no-sign`): lightweight
+/// without a message, annotated with one; signed with a message (a test SSH key).
+/// Workflow: TG-08
+#[gitti_test::test]
+fn tg08_tags_under_tag_gpgsign() {
+    use gitti_core::tag::{SignedTagNeedsMessage, TagSigning};
+    use tg::signed as wf;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("repo");
+    let s = wf::fixture(&dir);
+    let repo = Repo::open(&dir).unwrap();
+    assert!(repo.signs_tags());
+
+    let e = repo.create_tag(wf::REFUSED, "HEAD", None).unwrap_err();
+    assert!(e.downcast_ref::<SignedTagNeedsMessage>().is_some(), "{e:#}");
+    assert!(e.to_string().contains("tag.gpgSign"), "{e:#}");
+    // What the app did before: git wants the message from an editor — it fails at once.
+    let o = repo.git().run_raw(&["tag", wf::REFUSED, "HEAD"], None).unwrap();
+    assert_ne!(o.code, 0);
+    assert!(o.stderr.contains(gitti_core::git_cli::NO_EDITOR_MESSAGE), "{}", o.stderr);
+
+    repo.create_tag_with(wf::LIGHT, "HEAD", None, TagSigning::Unsigned).unwrap();
+    wf::expect(&dir, &s).unwrap();
+    repo.create_tag_with("v2.0-plain", "HEAD", Some("Plain"), TagSigning::Unsigned).unwrap();
+    let plain = repo.tag_details("v2.0-plain").unwrap().annotated.expect("annotated");
+    assert_eq!((plain.message.trim_end(), plain.signature.is_none()), ("Plain", true));
+
+    // Signed: an SSH key of the test, the user's own signing program left out.
+    let key = tmp.path().join("key");
+    let st = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "t@example.com", "-f"])
+        .arg(&key)
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let key = key.to_str().unwrap().replace('\\', "/");
+    let mut config = std::fs::OpenOptions::new().append(true).open(dir.join(".git/config")).unwrap();
+    std::io::Write::write_all(
+        &mut config,
+        format!("[gpg]\n\tformat = ssh\n[gpg \"ssh\"]\n\tprogram = ssh-keygen\n[user]\n\tsigningKey = {key}\n")
+            .as_bytes(),
+    )
+    .unwrap();
+    repo.create_tag("v2.0", "HEAD", Some("Release 2.0")).unwrap();
+    let signed = repo.tag_details("v2.0").unwrap().annotated.expect("annotated");
+    assert_eq!(signed.message.trim_end(), "Release 2.0");
+    assert!(signed.signature.is_some(), "not signed: {signed:?}");
+}

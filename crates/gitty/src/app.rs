@@ -3873,43 +3873,93 @@ impl App {
         ));
     }
 
-    /// Create Tag: the name, and whether to write a message next (multi-line, in its own
-    /// editor): with one an annotated tag (`git tag -a`), without a lightweight one.
+    /// Create Tag: whether git signs every new tag (`tag.gpgSign`, read in the background,
+    /// no git) decides what the dialog says and offers ([`Self::open_create_tag_dialog`]).
     pub fn create_tag_dialog(&mut self, rev: String) {
+        let repo = self.repo.clone();
+        self.start_load(
+            move || repo.signs_tags(),
+            |signs| Msg::Apply(Box::new(move |app: &mut App| app.open_create_tag_dialog(rev, signs))),
+        );
+    }
+
+    /// The Create Tag dialog: the name, and whether to write a message next (multi-line, in
+    /// its own editor): with one an annotated tag (`git tag -a`), without a lightweight one.
+    /// With `signs` (`tag.gpgSign`) git signs every new tag, which needs a message: the
+    /// dialog says so and refuses a tag without one — git would ask an editor for it —
+    /// unless "Don't sign this tag" is ticked (`--no-sign`).
+    fn open_create_tag_dialog(&mut self, rev: String, signs: bool) {
+        use gitti_core::tag::{self, TagSigning};
         let title = format!("Create tag at {}", short_rev(&rev));
+        let mut checks = vec![("Annotated — write a message next (git tag -a)", true)];
+        if signs {
+            checks.push((tag::NO_SIGN, false));
+        }
         // A name git would refuse (an existing tag, an invalid name) is refused here first.
         let refs = self.refs.clone();
-        let modal = Modal::input_checks(
-            title,
-            vec![("Tag name", "")],
-            vec![("Annotated — write a message next (git tag -a)", true)],
-            move |app, v, checks| {
-                let name = v[0].trim().to_string();
-                if name.is_empty() {
-                    return;
-                }
-                let create = move |app: &mut App, name: String, msg: String| {
-                    app.run_op(&format!("Create tag {name}"), true, After::Nothing, move |r| {
-                        r.create_tag(&name, &rev, (!msg.trim().is_empty()).then_some(msg.as_str()))
-                    });
-                };
-                if !checks[0] {
-                    return create(app, name, String::new());
-                }
-                app.modal = Some(Modal::edit(
-                    format!("Message of tag {name}"),
-                    "the tag's message (empty: a lightweight tag)",
-                    "",
-                    move |app, text| create(app, name, text),
-                ));
-            },
-        )
-        .with_live(move |values, checks| Live {
-            ok_label: if checks.first().copied().unwrap_or(true) { "Next…" } else { "Create" }.into(),
-            blocked: gitti_core::tag::new_tag_problem(values.first().map_or("", |v| v.as_str()), &refs),
-            ..Default::default()
+        let modal = Modal::input_checks(title, vec![("Tag name", "")], checks, move |app, v, checks| {
+            let name = v[0].trim().to_string();
+            if name.is_empty() {
+                return;
+            }
+            let signing = if checks.get(1).copied().unwrap_or(false) {
+                TagSigning::Unsigned
+            } else {
+                TagSigning::AsConfigured
+            };
+            if !checks[0] {
+                return app.create_tag(name, rev, String::new(), signing);
+            }
+            app.tag_message_editor(name, rev, signs && signing == TagSigning::AsConfigured, signing);
+        })
+        .with_live(move |values, checks| {
+            let annotated = checks.first().copied().unwrap_or(true);
+            let blocked = tag::new_tag_problem(values.first().map_or("", |v| v.as_str()), &refs);
+            let ok_label = if annotated { "Next…" } else { "Create" }.into();
+            if !signs {
+                return Live { ok_label, blocked, ..Default::default() };
+            }
+            let unsigned = checks.get(1).copied().unwrap_or(false);
+            match tag::signed_tag_plan(annotated, unsigned) {
+                Some(plan) => Live { text: plan.into(), ok_label, blocked, ..Default::default() },
+                None => Live {
+                    ok_label,
+                    blocked: blocked.or_else(|| {
+                        Some(format!(
+                            "{} Tick “Annotated” to write one, or tick “{}”.",
+                            tag::NEEDS_MESSAGE,
+                            tag::NO_SIGN
+                        ))
+                    }),
+                    ..Default::default()
+                },
+            }
         });
-        self.modal = Some(modal);
+        self.modal = Some(if signs { modal.with_note(tag::SIGNED_NOTE) } else { modal });
+    }
+
+    /// The message of new tag `name` in its own editor; empty: a lightweight tag — unless
+    /// `needs_message` (the tag is signed): then it is refused and the editor opens again.
+    fn tag_message_editor(&mut self, name: String, rev: String, needs_message: bool, signing: gitti_core::tag::TagSigning) {
+        let hint = if needs_message {
+            "the tag's message (needed: the tag is signed)"
+        } else {
+            "the tag's message (empty: a lightweight tag)"
+        };
+        self.modal = Some(Modal::edit(format!("Message of tag {name}"), hint, "", move |app, text| {
+            if needs_message && text.trim().is_empty() {
+                app.set_error(gitti_core::tag::SignedTagNeedsMessage.to_string());
+                return app.tag_message_editor(name, rev, needs_message, signing);
+            }
+            app.create_tag(name, rev, text, signing)
+        }));
+    }
+
+    /// Creates tag `name` at `rev` with `msg` (empty: lightweight).
+    fn create_tag(&mut self, name: String, rev: String, msg: String, signing: gitti_core::tag::TagSigning) {
+        self.run_op(&format!("Create tag {name}"), true, After::Nothing, move |r| {
+            r.create_tag_with(&name, &rev, (!msg.trim().is_empty()).then_some(msg.as_str()), signing)
+        });
     }
 
     /// Show Tag: tag `name`'s details (lightweight or annotated: tagger, date, message,

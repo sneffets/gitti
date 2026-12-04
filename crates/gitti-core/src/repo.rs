@@ -631,7 +631,7 @@ impl Repo {
     }
 
     /// [`Self::gix`] without the ref snapshot: refs unreadable in a reftable repository.
-    fn gix_plain(&self) -> Result<gix::Repository> {
+    pub(crate) fn gix_plain(&self) -> Result<gix::Repository> {
         let opts = gix::open::Options::default().permissions(gix_permissions());
         let mut repo = gix::open_opts(&self.workdir, opts).map_err(gx)?;
         repo.object_cache_size_if_unset(64 * 1024 * 1024);

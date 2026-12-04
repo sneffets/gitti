@@ -43,6 +43,7 @@ pub fn main() {
         ("tg05_an_existing_name_is_refused_in_the_dialog", tg05_an_existing_name_is_refused_in_the_dialog),
         ("tg06_tags_of_tags_and_blobs_listed_and_shown", tg06_tags_of_tags_and_blobs_listed_and_shown),
         ("tg07_tag_a_detached_commit", tg07_tag_a_detached_commit),
+        ("tg08_a_signed_tag_needs_a_message_or_no_signature", tg08_a_signed_tag_needs_a_message_or_no_signature),
     ];
     common::run(tests, |name| {
         let dir: PathBuf = base.join(name);
@@ -51,6 +52,7 @@ pub fn main() {
             "tg05" => Box::new(tg::existing_name::fixture(&dir)),
             "tg06" => Box::new(tg::nested::fixture(&dir)),
             "tg07" => Box::new(tg::detached::fixture(&dir)),
+            "tg08" => Box::new(tg::signed::fixture(&dir)),
             other => panic!("no fixture for {other}"),
         };
         SETUP.with(|c| *c.borrow_mut() = Some(s));
@@ -239,6 +241,59 @@ fn tg07_tag_a_detached_commit(ui: &mut Ui) {
     idle(ui);
     match ui.status() {
         Some((t, false)) if t == format!("Created tag {}", wf::NAME) => {}
+        other => fail!(ui, "status after creating the tag: {other:?}"),
+    }
+    expect(ui, wf::expect(&dir, &s));
+}
+
+/// TG-08: with `tag.gpgSign` on, Create Tag at HEAD… says that git signs every tag and a
+/// signed tag needs a message; without one Create is unavailable (⏎ runs no git — before,
+/// git asked an editor for it and the operation hung); a message makes it a signed tag,
+/// "Don't sign this tag" a lightweight one, which is created.
+/// Workflow: TG-08
+fn tg08_a_signed_tag_needs_a_message_or_no_signature(ui: &mut Ui) {
+    use gitti_core::tag;
+    use tg::signed as wf;
+    let s: wf::Setup = setup();
+    let dir = ui.workdir();
+    ui.step("action:gitti::CreateTag");
+    let ws = ui.ws.clone();
+    let message = ui.cx.update(|cx| testing::modal_message(&ws, cx)).unwrap_or_default();
+    if message != tag::SIGNED_NOTE {
+        fail!(ui, "the dialog doesn't say the tag is signed: {message:?}");
+    }
+    ui.quick(&format!("field:0={}", wf::REFUSED));
+    match live(ui) {
+        Some((_, _, Some(why), _)) if why.starts_with(tag::NEEDS_MESSAGE) && why.contains(tag::NO_SIGN) => {}
+        other => fail!(ui, "no message not refused: {other:?}"),
+    }
+    let n = ui.n_git();
+    ui.step("modalok");
+    ui.no_git_since(n, "OK on a signed tag without a message");
+    if ui.modal().is_none() {
+        fail!(ui, "the dialog closed on a signed tag without a message");
+    }
+    // A message: a signed annotated tag (not created: the fixture has no key).
+    ui.cx
+        .update_window(ui.window, |_, window, cx| testing::modal_text(&ws, "Release 2.0", window, cx))
+        .unwrap();
+    match live(ui) {
+        Some((text, _, None, _)) if text.starts_with("Creates a signed annotated tag") => {}
+        other => fail!(ui, "with a message: {other:?}"),
+    }
+    ui.cx
+        .update_window(ui.window, |_, window, cx| testing::modal_text(&ws, "", window, cx))
+        .unwrap();
+    ui.quick(&format!("field:0={}", wf::LIGHT));
+    ui.quick("checkbox:0");
+    match live(ui) {
+        Some((text, _, None, _)) if text.starts_with("Creates a lightweight tag without a signature") => {}
+        other => fail!(ui, "Don't sign: {other:?}"),
+    }
+    ui.step("modalok");
+    idle(ui);
+    match ui.status() {
+        Some((t, false)) if t == format!("Created tag {}", wf::LIGHT) => {}
         other => fail!(ui, "status after creating the tag: {other:?}"),
     }
     expect(ui, wf::expect(&dir, &s));

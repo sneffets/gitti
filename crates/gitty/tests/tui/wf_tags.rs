@@ -93,3 +93,36 @@ fn tg07_tag_a_detached_commit() {
     assert!(st[0].contains(&format!("status=\"Create tag {} — done\"", wf::NAME)), "{out}");
     wf::expect(d, &s).unwrap();
 }
+
+/// TG-08: with `tag.gpgSign` on, Create Tag Here… (t) says that git signs every tag and a
+/// signed tag needs a message; "Annotated" unticked, Create is refused — ⏎ runs no git
+/// (before, git asked an editor for the message and the operation hung); "Don't sign this
+/// tag" ticked, the lightweight tag is created.
+/// Workflow: TG-08
+#[gitti_test::test]
+fn tg08_a_signed_tag_needs_a_message_or_no_signature() {
+    use tg::signed as wf;
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let s = wf::fixture(d);
+    let out = gitty(
+        d,
+        &format!(
+            "key:j;key:.;key:t;{}press:tab;press:space;dump;cmds;key:enter;cmds;dump;press:tab;press:space;\
+             dump;key:enter;state",
+            presses(wf::LIGHT)
+        ),
+    );
+    let sc = screens(&out);
+    // Wrapped lines inside the dialog's frame as one text.
+    let flat = |s: &str| s.split_whitespace().filter(|w| *w != "│").collect::<Vec<_>>().join(" ");
+    let first = flat(sc[0]);
+    assert!(first.contains("tag.gpgSign is on in your git config"), "no signing note: {out}");
+    assert!(first.contains("A signed tag needs a message"), "no message not refused: {out}");
+    assert!(cmds(&out)[1].is_empty(), "⏎ on a signed tag without a message ran git: {out}");
+    assert!(sc[1].contains("Create tag at"), "the dialog closed: {out}");
+    assert!(flat(sc[2]).contains("Creates a lightweight tag without a signature"), "{out}");
+    let st = states(&out);
+    assert!(st[0].contains(&format!("status=\"Create tag {} — done\"", wf::LIGHT)), "{out}");
+    wf::expect(d, &s).unwrap();
+}
