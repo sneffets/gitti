@@ -3878,8 +3878,8 @@ impl App {
     pub fn create_tag_dialog(&mut self, rev: String) {
         let repo = self.repo.clone();
         self.start_load(
-            move || repo.signs_tags(),
-            |signs| Msg::Apply(Box::new(move |app: &mut App| app.open_create_tag_dialog(rev, signs))),
+            move || repo.tag_sign_config(),
+            |config| Msg::Apply(Box::new(move |app: &mut App| app.open_create_tag_dialog(rev, config))),
         );
     }
 
@@ -3887,9 +3887,11 @@ impl App {
     /// its own editor): with one an annotated tag (`git tag -a`), without a lightweight one.
     /// With `signs` (`tag.gpgSign`) git signs every new tag, which needs a message: the
     /// dialog says so and refuses a tag without one — git would ask an editor for it —
-    /// unless "Don't sign this tag" is ticked (`--no-sign`).
-    fn open_create_tag_dialog(&mut self, rev: String, signs: bool) {
+    /// unless "Don't sign this tag" is ticked (`--no-sign`). A git older than 2.23 ignores
+    /// `tag.gpgSign`: the dialog says so and asks nothing more.
+    fn open_create_tag_dialog(&mut self, rev: String, config: gitti_core::tag::TagSignConfig) {
         use gitti_core::tag::{self, TagSigning};
+        let signs = config.signs();
         let title = format!("Create tag at {}", short_rev(&rev));
         let mut checks = vec![("Annotated — write a message next (git tag -a)", true)];
         if signs {
@@ -3935,7 +3937,10 @@ impl App {
                 },
             }
         });
-        self.modal = Some(if signs { modal.with_note(tag::SIGNED_NOTE) } else { modal });
+        self.modal = Some(match config.note() {
+            Some(note) => modal.with_note(note),
+            None => modal,
+        });
     }
 
     /// The message of new tag `name` in its own editor; empty: a lightweight tag — unless

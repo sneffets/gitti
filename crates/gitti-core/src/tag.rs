@@ -194,15 +194,67 @@ pub fn signed_tag_plan(message: bool, unsigned: bool) -> Option<&'static str> {
     }
 }
 
+/// What `tag.gpgSign` means for a new tag with the installed git.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TagSignConfig {
+    /// Not set (or false): tags are signed only when asked.
+    Off,
+    /// Set, and git signs every new tag ([`SIGNED_NOTE`]).
+    On,
+    /// Set, but this git (older than [`crate::caps::TAG_GPG_SIGN`]) ignores it: tags are not
+    /// signed, a message is optional ([`TagSignConfig::note`]).
+    Ignored(crate::caps::GitVersion),
+}
+
+impl TagSignConfig {
+    /// `tag.gpgSign` is `set` and git is as `caps` says.
+    pub fn of(set: bool, caps: &crate::caps::GitCaps) -> Self {
+        match (set, caps.version) {
+            (false, _) => TagSignConfig::Off,
+            (true, Some(v)) if !caps.tag_gpg_sign() => TagSignConfig::Ignored(v),
+            (true, _) => TagSignConfig::On,
+        }
+    }
+
+    /// git signs every new tag (it needs a message; [`NO_SIGN`] is offered).
+    pub fn signs(self) -> bool {
+        self == TagSignConfig::On
+    }
+
+    /// What the Create Tag dialogs say about it: [`SIGNED_NOTE`], the ignored setting, or
+    /// nothing.
+    pub fn note(self) -> Option<String> {
+        match self {
+            TagSignConfig::Off => None,
+            TagSignConfig::On => Some(SIGNED_NOTE.to_string()),
+            TagSignConfig::Ignored(v) => Some(format!(
+                "tag.gpgSign is set in your git config, but git {v} ignores it (git signs every \
+                 new tag by it from {} on): this tag is not signed. With a message it is an \
+                 annotated tag, without one a lightweight tag, only a name for the commit. To \
+                 sign tags, update git.",
+                crate::caps::short(crate::caps::TAG_GPG_SIGN)
+            )),
+        }
+    }
+}
+
 impl Repo {
-    /// Whether git signs every new tag: `tag.gpgSign` in the effective config (read in
-    /// process, no git). Such a tag is annotated, so it needs a message
+    /// Whether git signs every new tag: `tag.gpgSign` honoured by this git
+    /// ([`Repo::tag_sign_config`]). Such a tag is annotated, so it needs a message
     /// ([`Repo::create_tag_with`]).
     pub fn signs_tags(&self) -> bool {
-        self.gix_plain()
+        self.tag_sign_config().signs()
+    }
+
+    /// `tag.gpgSign` in the effective config (read in process, no git) and whether the
+    /// installed git honours it ([`crate::caps::GitCaps`], one `git --version` per process).
+    pub fn tag_sign_config(&self) -> TagSignConfig {
+        let set = self
+            .gix_plain()
             .ok()
             .and_then(|r| r.config_snapshot().boolean("tag.gpgSign"))
-            .unwrap_or(false)
+            .unwrap_or(false);
+        TagSignConfig::of(set, crate::caps::GitCaps::get())
     }
 
     /// The tag `name` (`refs/tags/<name>`): lightweight or annotated, the annotated one's
@@ -446,5 +498,30 @@ mod tests {
             let why = new_tag_problem(bad, &refs).unwrap_or_else(|| panic!("{bad} accepted"));
             assert!(why.starts_with(&format!("“{bad}” can't be a tag name: ")), "{why}");
         }
+    }
+
+    /// git before 2.23 ignores tag.gpgSign: the dialogs say so, ask no message and offer no
+    /// "Don't sign" (`--no-sign` would override nothing).
+    #[gitti_test::test]
+    fn tag_gpg_sign_is_ignored_before_git_2_23() {
+        use crate::caps::{GitCaps, GitVersion};
+        let old = GitCaps::of(GitVersion::new(2, 22, 5));
+        let new = GitCaps::of(GitVersion::new(2, 23, 0));
+        assert_eq!(TagSignConfig::of(true, &old), TagSignConfig::Ignored(GitVersion::new(2, 22, 5)));
+        assert_eq!(TagSignConfig::of(true, &new), TagSignConfig::On);
+        assert_eq!(TagSignConfig::of(false, &old), TagSignConfig::Off);
+        assert!(TagSignConfig::of(true, &new).signs() && !TagSignConfig::of(true, &old).signs());
+        assert_eq!(TagSignConfig::On.note().as_deref(), Some(SIGNED_NOTE));
+        assert_eq!(TagSignConfig::Off.note(), None);
+        assert_eq!(
+            TagSignConfig::of(true, &old).note().unwrap(),
+            "tag.gpgSign is set in your git config, but git 2.22.5 ignores it (git signs every \
+             new tag by it from 2.23 on): this tag is not signed. With a message it is an \
+             annotated tag, without one a lightweight tag, only a name for the commit. To sign \
+             tags, update git."
+        );
+        // An unreadable version counts as new enough (as every gated feature).
+        let odd = GitCaps { version: None, probe: "git version odd".into(), missing: false };
+        assert_eq!(TagSignConfig::of(true, &odd), TagSignConfig::On);
     }
 }

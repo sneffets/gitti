@@ -1643,11 +1643,11 @@ impl GittiApp {
         let Some(repo) = self.repo.clone() else {
             return;
         };
-        let job = cx.background_executor().spawn(async move { repo.signs_tags() });
+        let job = cx.background_executor().spawn(async move { repo.tag_sign_config() });
         cx.spawn_in(window, async move |this, cx| {
-            let signs = job.await;
+            let config = job.await;
             this.update_in(cx, |this, window, cx| {
-                this.open_create_tag_dialog(rev, label, signs, window, cx);
+                this.open_create_tag_dialog(rev, label, config, window, cx);
                 cx.notify();
             })
             .ok();
@@ -1659,25 +1659,25 @@ impl GittiApp {
     /// annotated tag, without one a lightweight tag). With `signs` (`tag.gpgSign`) git signs
     /// every new tag, which needs a message: the dialog says so, Create is unavailable
     /// without one — git would ask an editor for it — unless "Don't sign this tag" is
-    /// ticked (`--no-sign`).
+    /// ticked (`--no-sign`). A git older than 2.23 ignores `tag.gpgSign`: the dialog says
+    /// so and asks nothing more ([`gitti_core::tag::TagSignConfig::note`]).
     fn open_create_tag_dialog(
         &mut self,
         rev: String,
         label: String,
-        signs: bool,
+        config: gitti_core::tag::TagSignConfig,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         use gitti_core::tag::{self, TagSigning};
+        let signs = config.signs();
         let mut spec = ModalSpec::new(format!("Create tag at {label}"))
-            .message(if signs {
-                tag::SIGNED_NOTE.to_string()
-            } else {
+            .message(config.note().unwrap_or_else(|| {
                 "With a message (the box below, several lines welcome) it is an annotated tag \
                  (git tag -a: message, tagger and date of its own); without one a lightweight \
                  tag, only a name for the commit."
                     .to_string()
-            })
+            }))
             .field("Tag name", "")
             .ok("Create");
         if signs {

@@ -619,7 +619,8 @@ impl Repo {
     ) -> Result<String> {
         let unsigned = signing == crate::tag::TagSigning::Unsigned;
         let mut args = vec!["tag"];
-        if unsigned {
+        // Before 2.23 git ignores tag.gpgSign: nothing to override.
+        if unsigned && crate::caps::GitCaps::get().tag_gpg_sign() {
             args.push("--no-sign");
         }
         match message.filter(|m| !m.trim().is_empty()) {
