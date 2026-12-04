@@ -116,7 +116,23 @@ fn output_window_shows_the_whole_output() {
     let body: Vec<&str> = win.lines().skip(title + 1).take(29 - title - 2).collect();
     assert!(body.iter().any(|l| l.contains("objects: 100%")), "{win}");
     assert!(!body.iter().any(|l| l.contains("objects:  ")), "meter updates not collapsed: {win}");
-    assert_eq!(status(win), first, "the status line moved with the window open");
+    // The fetch goes on meanwhile (its phase and numbers may have changed): compare where
+    // the parts sit, not the text.
+    let shape = |line: &str| {
+        let chars: Vec<char> = line.chars().collect();
+        (
+            line.starts_with(" ⟳ Fetch… "),
+            chars.get(16) == Some(&' ') && chars.get(17).is_some_and(|c| !c.is_whitespace()),
+            col(line, "v output"),
+            col(line, "esc cancel"),
+        )
+    };
+    assert_eq!(
+        shape(&status(win)),
+        shape(&first),
+        "the status line moved with the window open:\n{:?}\n{first:?}",
+        status(win)
+    );
     assert!(!screens[2].contains("Output of Fetch"), "{}", screens[2]);
     assert!(status(screens[2]).contains("esc cancel"), "Esc on the window cancelled");
     assert!(screens[3].contains("Output of Fetch"), "a click opened no window: {}", screens[3]);
