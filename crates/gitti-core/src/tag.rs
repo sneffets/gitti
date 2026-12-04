@@ -142,7 +142,69 @@ pub fn delete_note(name: &str, remotes: &[String]) -> String {
     s
 }
 
+/// Whether a new tag is signed ([`Repo::create_tag_with`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TagSigning {
+    /// As the user's config says: with `tag.gpgSign` on git signs every new tag (which
+    /// makes it annotated: it needs a message), else none.
+    #[default]
+    AsConfigured,
+    /// Not signed whatever the config says (`git tag --no-sign`).
+    Unsigned,
+}
+
+/// `tag.gpgSign` is on and the new tag has no message: git would make it a signed
+/// annotated tag and ask an editor for the message — refused before git runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignedTagNeedsMessage;
+
+impl std::fmt::Display for SignedTagNeedsMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{NEEDS_MESSAGE} Write one, or create the tag without a signature (“{NO_SIGN}”).")
+    }
+}
+
+impl std::error::Error for SignedTagNeedsMessage {}
+
+/// The Create Tag dialogs' option while `tag.gpgSign` is on (both apps): the tag is not
+/// signed ([`TagSigning::Unsigned`]) — lightweight without a message, annotated with one.
+pub const NO_SIGN: &str = "Don't sign this tag";
+
+/// The start of what refuses a tag without a message while `tag.gpgSign` is on.
+pub const NEEDS_MESSAGE: &str = "A signed tag needs a message (tag.gpgSign is on).";
+
+/// What the Create Tag dialogs say while `tag.gpgSign` is on.
+pub const SIGNED_NOTE: &str = "tag.gpgSign is on in your git config: git signs every new tag \
+     with your signing key, and a signed tag is always annotated — it needs a message. For a \
+     tag without a signature tick “Don't sign this tag”: without a message it is then a \
+     lightweight tag, only a name for the commit.";
+
+/// What Create makes of the Create Tag dialog's input while `tag.gpgSign` is on (said
+/// live under it): `message` = one is given, `unsigned` = [`NO_SIGN`] ticked. `None`: a
+/// signed tag without a message — Create is unavailable ([`NEEDS_MESSAGE`]; the dialog
+/// adds how to give one).
+pub fn signed_tag_plan(message: bool, unsigned: bool) -> Option<&'static str> {
+    match (message, unsigned) {
+        (true, false) => Some("Creates a signed annotated tag: message, tagger, date and your signature \
+             (git tag -a with tag.gpgSign)."),
+        (false, false) => None,
+        (true, true) => Some("Creates an annotated tag without a signature (git tag --no-sign -a)."),
+        (false, true) => Some("Creates a lightweight tag without a signature, only a name for the \
+             commit (git tag --no-sign)."),
+    }
+}
+
 impl Repo {
+    /// Whether git signs every new tag: `tag.gpgSign` in the effective config (read in
+    /// process, no git). Such a tag is annotated, so it needs a message
+    /// ([`Repo::create_tag_with`]).
+    pub fn signs_tags(&self) -> bool {
+        self.gix_plain()
+            .ok()
+            .and_then(|r| r.config_snapshot().boolean("tag.gpgSign"))
+            .unwrap_or(false)
+    }
+
     /// The tag `name` (`refs/tags/<name>`): lightweight or annotated, the annotated one's
     /// tagger, date, message and verified signature. One `for-each-ref`, plus one
     /// `verify-tag` for a signed tag.

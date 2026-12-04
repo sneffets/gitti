@@ -139,7 +139,7 @@ impl Repo {
             RepoState::Rebasing => "rebase",
             // The next patch that doesn't apply stops it again: said with its number.
             RepoState::Applying => {
-                let out = self.git().run(&["-c", "core.editor=true", "am", "--skip"]);
+                let out = self.git().keeping_prepared_messages().run(&["am", "--skip"]);
                 return self.am_stopped_as(out.map(|o| format!("{}{}", o.stdout_str(), o.stderr).trim().to_string()).map_err(Into::into));
             }
             RepoState::Merging | RepoState::Clean => {
@@ -148,7 +148,7 @@ impl Repo {
         };
         let watch = self.rebase_watch_step(false);
         let result = self.stop_on_conflicts(|| {
-            let out = self.git().run(&["-c", "core.editor=true", cmd, "--skip"])?;
+            let out = self.git().keeping_prepared_messages().run(&[cmd, "--skip"])?;
             Ok(format!("{}{}", out.stdout_str(), out.stderr).trim().to_string())
         });
         self.rebase_noted(watch, result)

@@ -228,3 +228,43 @@ pub mod detached {
         k.done()
     }
 }
+
+/// **TG-08 — tags while `tag.gpgSign` is on.** `main`: `init`, [`SECOND`]; the
+/// repository's config has `tag.gpgSign = true` (git signs every new tag; a signed tag is
+/// annotated and needs a message). The user creates a tag at HEAD and gives no message:
+/// the dialog says why a message is needed and Create is unavailable — git would ask an
+/// editor for it, which can't open (git runs without a terminal: the operation hung). The
+/// user ticks "Don't sign this tag" and creates [`LIGHT`].
+///
+/// Expected ([`expect`]): [`LIGHT`] a lightweight tag of [`SECOND`]; no other tag of that
+/// name or of [`REFUSED`].
+pub mod signed {
+    use super::*;
+
+    /// The name first tried without a message (refused), then not used.
+    pub const REFUSED: &str = "v2.0";
+    /// The lightweight tag created with "Don't sign this tag".
+    pub const LIGHT: &str = "v2.0-light";
+
+    pub struct Setup {
+        pub second: String,
+    }
+
+    /// See the module docs. Three git processes.
+    pub fn fixture(dir: &Path) -> Setup {
+        let (mut fx, _, second) = two_commits();
+        fx.config("[tag]\n\tgpgSign = true\n");
+        let ids = fx.build(dir);
+        Setup { second: ids[second].into() }
+    }
+
+    /// After creating [`LIGHT`] unsigned: it names [`SECOND`] itself (lightweight), and
+    /// [`REFUSED`] was not created. One git process.
+    pub fn expect(dir: &Path, s: &Setup) -> Result<(), String> {
+        let mut k = Checks::new("TG-08 after the unsigned tag");
+        let all = tags(dir);
+        k.ok("lightweight tag of Second", all.contains(&format!("{LIGHT} {}", s.second)), all.join(", "));
+        k.ok("no refused tag", !all.iter().any(|t| t.starts_with(&format!("{REFUSED} "))), all.join(", "));
+        k.done()
+    }
+}

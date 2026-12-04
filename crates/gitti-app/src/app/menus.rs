@@ -1631,6 +1631,8 @@ impl GittiApp {
         }
     }
 
+    /// Create Tag: whether git signs every new tag (`tag.gpgSign`, read in the background,
+    /// no git) decides what the dialog says and offers ([`Self::open_create_tag_dialog`]).
     pub(super) fn create_tag_dialog(
         &mut self,
         rev: String,
@@ -1638,29 +1640,87 @@ impl GittiApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let spec = ModalSpec::new(format!("Create tag at {label}"))
-            .message(
+        let Some(repo) = self.repo.clone() else {
+            return;
+        };
+        let job = cx.background_executor().spawn(async move { repo.signs_tags() });
+        cx.spawn_in(window, async move |this, cx| {
+            let signs = job.await;
+            this.update_in(cx, |this, window, cx| {
+                this.open_create_tag_dialog(rev, label, signs, window, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The Create Tag dialog: the name, the message (a box of several lines; with one an
+    /// annotated tag, without one a lightweight tag). With `signs` (`tag.gpgSign`) git signs
+    /// every new tag, which needs a message: the dialog says so, Create is unavailable
+    /// without one — git would ask an editor for it — unless "Don't sign this tag" is
+    /// ticked (`--no-sign`).
+    fn open_create_tag_dialog(
+        &mut self,
+        rev: String,
+        label: String,
+        signs: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use gitti_core::tag::{self, TagSigning};
+        let mut spec = ModalSpec::new(format!("Create tag at {label}"))
+            .message(if signs {
+                tag::SIGNED_NOTE.to_string()
+            } else {
                 "With a message (the box below, several lines welcome) it is an annotated tag \
                  (git tag -a: message, tagger and date of its own); without one a lightweight \
-                 tag, only a name for the commit.",
-            )
+                 tag, only a name for the commit."
+                    .to_string()
+            })
             .field("Tag name", "")
             .ok("Create");
-        // A name git would refuse (an existing tag, an invalid name) is refused here first.
+        if signs {
+            spec = spec.check(tag::NO_SIGN, false);
+        }
+        // A name git would refuse (an existing tag, an invalid name) is refused here first;
+        // a signed tag without a message too.
         let refs = self.refs.clone();
-        let spec = spec.live(move |res| ModalLive {
-            blocked: gitti_core::tag::new_tag_problem(res.values.first().map_or("", |v| v.as_str()), &refs),
-            ..Default::default()
+        let spec = spec.live(move |res| {
+            let blocked = tag::new_tag_problem(res.values.first().map_or("", |v| v.as_str()), &refs);
+            if !signs {
+                return ModalLive { blocked, ..Default::default() };
+            }
+            let message = res.text.as_deref().is_some_and(|t| !t.trim().is_empty());
+            let unsigned = res.checks.first().copied().unwrap_or(false);
+            match tag::signed_tag_plan(message, unsigned) {
+                Some(plan) => ModalLive { text: plan.into(), blocked, ..Default::default() },
+                None => ModalLive {
+                    blocked: blocked.or_else(|| {
+                        Some(format!(
+                            "{} Write one in the box below, or tick “{}”.",
+                            tag::NEEDS_MESSAGE,
+                            tag::NO_SIGN
+                        ))
+                    }),
+                    ..Default::default()
+                },
+            }
         });
         self.open_modal(spec, window, cx, move |this, res, w, cx| {
             let name = res.values[0].trim().to_string();
             let message = res.text.unwrap_or_default();
+            let signing = if res.checks.first().copied().unwrap_or(false) {
+                TagSigning::Unsigned
+            } else {
+                TagSigning::AsConfigured
+            };
             let rev = rev.clone();
             if name.is_empty() {
                 return;
             }
             this.git_op("Create tag", w, cx, move |r| {
-                r.create_tag(&name, &rev, Some(&message))?;
+                r.create_tag_with(&name, &rev, Some(&message), signing)?;
                 Ok(format!("Created tag {name}"))
             })
         });

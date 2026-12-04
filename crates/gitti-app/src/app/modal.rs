@@ -699,7 +699,9 @@ impl GittiApp {
                 .map(|m| m.checks.iter().map(|(_, c)| *c).collect())
                 .unwrap_or_default(),
             option: m.map_or(0, |m| m.option),
-            text: None,
+            text: m
+                .and_then(|m| m.text.as_ref())
+                .map(|t| t.read(cx).value().to_string()),
         }
     }
 
@@ -964,7 +966,8 @@ impl GittiApp {
 
     /// Gives the open dialog a multi-line text area under its fields (e.g. a tag's message;
     /// Enter there starts a new line), spell checked like the commit message; its text
-    /// comes back as `ModalResult::text`. The focus stays in the first field.
+    /// comes back as `ModalResult::text` — also to `ModalSpec::live`, asked again on every
+    /// change of it. The focus stays in the first field.
     pub(super) fn add_modal_text_area(
         &mut self,
         text: String,
@@ -977,8 +980,16 @@ impl GittiApp {
             s
         });
         if let Some(m) = self.modal.as_mut() {
+            m._subscriptions
+                .push(cx.subscribe(&area, |this, _, ev: &InputEvent, cx| {
+                    if matches!(ev, InputEvent::Change) {
+                        this.refresh_modal_live(cx);
+                        cx.notify();
+                    }
+                }));
             m.text = Some(area);
         }
+        self.refresh_modal_live(cx);
         self.spell_check_modal_text(cx);
     }
 
@@ -1002,7 +1013,9 @@ impl GittiApp {
     }
 
     pub(super) fn confirm_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // OK is disabled while the live text says it can't work (its reason is shown).
+        // OK is disabled while the live text says it can't work (its reason is shown) —
+        // asked for the input as it is now.
+        self.refresh_modal_live(cx);
         if self
             .modal
             .as_ref()
@@ -1251,6 +1264,7 @@ impl GittiApp {
         if let Some(area) = self.modal.as_ref().and_then(|m| m.text.clone()) {
             area.update(cx, |s, cx| s.set_value(text.to_string(), window, cx));
         }
+        self.refresh_modal_live(cx);
     }
 
     pub fn script_cancel_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {

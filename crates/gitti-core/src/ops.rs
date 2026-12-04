@@ -598,12 +598,38 @@ impl Repo {
 
     // ------------------------------------------------------------ tags
 
+    /// Tag `name` at `rev`, signed as the user's config says (`tag.gpgSign`):
+    /// [`Self::create_tag_with`].
     pub fn create_tag(&self, name: &str, rev: &str, message: Option<&str>) -> Result<String> {
+        self.create_tag_with(name, rev, message, crate::tag::TagSigning::AsConfigured)
+    }
+
+    /// Tag `name` at `rev`: with a (non-blank) message an annotated tag, without one a
+    /// lightweight tag. `signing`: as configured — with `tag.gpgSign` on git signs every
+    /// new tag, so it is annotated and needs a message: refused up front without one
+    /// ([`crate::tag::SignedTagNeedsMessage`]; git would ask an editor for it) — or
+    /// [`crate::tag::TagSigning::Unsigned`] (`--no-sign`).
+    pub fn create_tag_with(
+        &self,
+        name: &str,
+        rev: &str,
+        message: Option<&str>,
+        signing: crate::tag::TagSigning,
+    ) -> Result<String> {
+        let unsigned = signing == crate::tag::TagSigning::Unsigned;
+        let mut args = vec!["tag"];
+        if unsigned {
+            args.push("--no-sign");
+        }
         match message.filter(|m| !m.trim().is_empty()) {
             // `tag -m` strips `#` lines by default: keep the message as typed.
-            Some(m) => self.out(&["tag", "-a", "--cleanup=whitespace", name, "-m", m, rev]),
-            None => self.out(&["tag", name, rev]),
+            Some(m) => args.extend(["-a", "--cleanup=whitespace", name, "-m", m, rev]),
+            None if !unsigned && self.signs_tags() => {
+                return Err(crate::tag::SignedTagNeedsMessage.into());
+            }
+            None => args.extend([name, rev]),
         }
+        self.out(&args)
     }
 
     pub fn delete_tag(&self, name: &str) -> Result<String> {
@@ -1038,7 +1064,10 @@ impl Repo {
                 self.out(&["commit", "--no-edit", "--cleanup=strip", "--signoff"])
             }
             Some("merge") => self.out(&["commit", "--no-edit", "--cleanup=strip"]),
-            Some(cmd) => self.out(&["-c", "core.editor=true", cmd, "--continue"]),
+            Some(cmd) => {
+                let o = self.git().keeping_prepared_messages().run(&[cmd, "--continue"])?;
+                Ok(format!("{}{}", o.stdout_str(), o.stderr).trim().to_string())
+            }
             None => Ok(String::new()),
         }
     }
