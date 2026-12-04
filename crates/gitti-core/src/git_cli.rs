@@ -349,13 +349,20 @@ const PINNED_READ_CONFIG: &[&str] = &[
 /// `GIT_EDITOR`, so it is set as well. git runs the value through its shell (`sh -c`,
 /// git for Windows' bundled one too) and appends the file name, which `false` ignores.
 /// The message comes from [`NO_EDITOR_VAR`] so git's own "there was a problem with the
-/// editor '…'" line stays short.
-pub const NO_EDITOR: &str = "echo \"$GITTI_NO_EDITOR\" >&2; false";
+/// editor '…'" line stays short; its `error:` makes it the line a failure's summary shows
+/// (it comes before git's).
+pub const NO_EDITOR: &str = "echo \"error: $GITTI_NO_EDITOR\" >&2; false";
 /// The variable holding [`NO_EDITOR`]'s message ([`NO_EDITOR_MESSAGE`]).
 pub const NO_EDITOR_VAR: &str = "GITTI_NO_EDITOR";
+/// [`NO_EDITOR`] for `GIT_SEQUENCE_EDITOR` with a message of its own
+/// ([`NO_SEQUENCE_EDITOR_VAR`]): a user's command whose to-do list editor is decided apart
+/// from its message editor ([`crate::git_editor::UserEditors`]).
+pub const NO_SEQUENCE_EDITOR: &str = "echo \"error: $GITTI_NO_SEQUENCE_EDITOR\" >&2; false";
+/// The variable holding [`NO_SEQUENCE_EDITOR`]'s message.
+pub const NO_SEQUENCE_EDITOR_VAR: &str = "GITTI_NO_SEQUENCE_EDITOR";
 /// What a git call that wanted a text editor says ([`NO_EDITOR`]).
 pub const NO_EDITOR_MESSAGE: &str = "git tried to open a text editor for a message, which can't work here: \
-     git runs without a terminal. Give the message in the dialog (typed commands: with -m or -F).";
+     git runs without a terminal. Give the message in the dialog.";
 
 /// Repository-selecting variables git itself clears when it enters another repository
 /// (`local_repo_env` in git's environment.c). Inherited from a git hook or alias gitti was

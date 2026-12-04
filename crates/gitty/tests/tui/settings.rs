@@ -141,3 +141,36 @@ fn settings_editor_row_shows_the_whole_command_on_its_own_line() {
     }
     assert!(s[1].contains("⏎ Save"), "{out}");
 }
+
+/// Settings… ▸ Terminal with a long command (a path with spaces, quoted), as the Editor
+/// row: the row's value stays short, the text above the list says on lines of its own what
+/// runs now — the whole command — where it comes from, and that its program is missing.
+#[gitti_test::test]
+fn settings_terminal_row_shows_the_whole_command_on_its_own_line() {
+    let dir = fixture(&[("a.txt", "a\n")], &[]);
+    let config = tempfile::tempdir().unwrap();
+    let long = r#""/opt/Some Terminal/bin/some-terminal" --working-directory "{dir}""#;
+    let out = gitty_with(
+        dir.path(),
+        config.path(),
+        "120x30",
+        &format!(
+            "press:ctrl-p;type:choose terminal;key:enter;type:custom;key:enter;type:{long};key:enter;\
+             press:ctrl-p;type:settings…;key:enter;type:terminal;dump"
+        ),
+    );
+    let s = screens(&out);
+    let text: Vec<String> = s[0]
+        .lines()
+        .filter_map(|l| l.split('│').nth(1))
+        .map(|l| l.trim().to_string())
+        .collect();
+    let runs = text
+        .iter()
+        .position(|l| l.starts_with("Runs now: `\"/opt/Some Terminal/bin/some-terminal\""))
+        .unwrap_or_else(|| panic!("{out}"));
+    let rest = text[runs..].join(" ");
+    assert!(rest.contains("\"{dir}\"` — from this setting."), "{out}");
+    assert!(rest.contains("⚠ "), "the missing program: {out}");
+    assert!(text.iter().any(|l| l.starts_with("Terminal: Custom (some-terminal)")), "{out}");
+}

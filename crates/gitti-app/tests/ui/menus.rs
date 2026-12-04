@@ -818,7 +818,7 @@ const PALETTE_FIRST_HITS: &[(&str, &str)] = &[
     ("subtree", "Add Subtree…"),
 ];
 
-/// Settings ▸ Diff ▸ Terminal: the chooser's "Automatic" button empties the command; a
+/// Settings ▸ Editor & Tools ▸ Terminal: the chooser's "Automatic" button empties the command; a
 /// typed command says live what it runs and warns when its program is missing; Save
 /// stores it (the shared setting) and the row warns too; Open in Terminal (sandboxed: not
 /// started) names it in the status line; the palette's "Choose Terminal…" opens the same

@@ -10,7 +10,9 @@
 //!   (highlighting falls back to the hunk text);
 //! - SHA-256 repositories (2.29, `extensions.objectFormat`) — an older git can't read
 //!   them at all, so opening one refuses with a message (`crate::Repo::open`);
-//! - reftable repositories (2.45, `extensions.refStorage`; git 3.0's default) — the same.
+//! - reftable repositories (2.45, `extensions.refStorage`; git 3.0's default) — the same;
+//! - `tag.gpgSign` (2.23, RelNotes 2.23.0) — an older git ignores it, so Create Tag says
+//!   so instead of asking for a message ([`crate::tag::TagSignConfig`]).
 //!
 //! A git older than [`MIN_GIT`] still opens (most things work) with a warning
 //! ([`GitCaps::warning`]); no git at all refuses to open a repository
@@ -54,6 +56,10 @@ pub const SHA256: GitVersion = GitVersion::new(2, 29, 0);
 /// Repositories with the reftable ref backend (`git init --ref-format=reftable`), and
 /// `git for-each-ref --include-root-refs` (`crate::reftable`).
 pub const REFTABLE: GitVersion = GitVersion::new(2, 45, 0);
+
+/// `tag.gpgSign` (git signs every new tag). `git tag --no-sign` is older (`--sign` has been
+/// a negatable `OPT_BOOL` since at least 2.0) but only means something from here on.
+pub const TAG_GPG_SIGN: GitVersion = GitVersion::new(2, 23, 0);
 
 /// `git version 2.39.3 (Apple Git-146)`, `git version 2.45.1.windows.1`,
 /// `git version 2.30` → the version (a missing patch level is 0).
@@ -161,6 +167,11 @@ impl GitCaps {
         self.at_least(CAT_FILE_NUL)
     }
 
+    /// git honours `tag.gpgSign` (2.23).
+    pub fn tag_gpg_sign(&self) -> bool {
+        self.at_least(TAG_GPG_SIGN)
+    }
+
     /// SHA-256 repositories (2.29): an older git refuses every command in one.
     pub fn sha256(&self) -> bool {
         self.at_least(SHA256)
@@ -231,7 +242,7 @@ impl GitCaps {
 }
 
 /// `2.36` for `2.36.0`.
-fn short(v: GitVersion) -> String {
+pub fn short(v: GitVersion) -> String {
     if v.patch == 0 {
         format!("{}.{}", v.major, v.minor)
     } else {

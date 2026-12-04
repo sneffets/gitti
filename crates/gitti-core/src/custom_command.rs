@@ -441,10 +441,12 @@ impl Repo {
                 // In the repository's own folder file names that are not UTF-8 reach git
                 // as their bytes (`crate::raw_names`; another folder is another
                 // repository's names).
+                // The user's editor only when it has a window that waits, else the guard
+                // that says what to do (`git commit` without -m would wait forever).
                 let git = if p.workdir == self.workdir() {
-                    self.git().clone()
+                    self.user_git()
                 } else {
-                    self.git().with_workdir(&p.workdir)
+                    self.user_git().with_workdir(&p.workdir)
                 };
                 git.run_logged(&args, None, true)?
             }
@@ -473,7 +475,8 @@ impl Repo {
                         *last = std::ffi::OsString::from_vec(line);
                     }
                 }
-                self.git()
+                // A git the line runs gets the same editor rule as a git command.
+                self.user_git()
                     .run_shell(&program, &args, &p.workdir, p.shell.name(), &p.line)
                     .map_err(|e| match e {
                         crate::git_cli::GitError::Spawn(e) => {

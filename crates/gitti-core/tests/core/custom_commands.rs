@@ -88,3 +88,63 @@ fn shell_command_quotes_names_and_reports_failures() {
     assert!(err.contains("doesn't exist"), "{err}");
     assert_eq!(repo.command_log().snapshot().len(), log.len());
 }
+
+/// The runner env of a repository whose user started commands meet `editor` as
+/// `$GIT_EDITOR` (beats the machine's own core.editor / $EDITOR), with an identity.
+fn with_editor(p: &std::path::Path, editor: &str) -> Repo {
+    let mut repo = Repo::open(p).unwrap();
+    let env = [
+        ("GIT_EDITOR", editor),
+        ("GIT_AUTHOR_NAME", "Jane"),
+        ("GIT_AUTHOR_EMAIL", "jane@example.com"),
+        ("GIT_COMMITTER_NAME", "Jane"),
+        ("GIT_COMMITTER_EMAIL", "jane@example.com"),
+    ];
+    repo.set_env(env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+    repo
+}
+
+/// `git commit` without -m from a custom command (and from a shell command line, and
+/// typed): with a terminal editor git can't wait for, it fails at once and says what
+/// happened and what to do — it never hangs.
+#[gitti_test::test]
+fn commit_without_message_fails_fast_with_a_terminal_editor() {
+    let (_tmp, p, _, _) = fixture();
+    let repo = with_editor(&p, "vim");
+    let ctx = Context::new(&p);
+    let want = "git wanted a text editor for a message, but `vim` (from $GIT_EDITOR) runs in a terminal";
+    let git = custom_command::prepare(&entry(Kind::Git, "commit --allow-empty"), &ctx).unwrap();
+    let err = format!("{:#}", repo.run_custom(&git).unwrap_err());
+    assert!(err.contains(want) && err.contains("-m \"…\" or -F <file>"), "{err}");
+    assert!(err.contains("set $GIT_EDITOR to one, e.g. GIT_EDITOR=\"code --wait\""), "{err}");
+    let shell = custom_command::prepare(&entry(Kind::Shell, "git commit --allow-empty"), &ctx).unwrap();
+    let err = format!("{:#}", repo.run_custom(&shell).unwrap_err());
+    assert!(err.contains(want), "{err}");
+    let err = format!("{:#}", repo.run_user_command(&["commit".into(), "--allow-empty".into()]).unwrap_err());
+    assert!(err.contains(want), "{err}");
+}
+
+/// An editor with a window that carries its wait flag (here a stand-in named `code`
+/// that writes the message): git uses it for a user's command.
+#[cfg(unix)]
+#[gitti_test::test]
+fn commit_without_message_uses_a_window_editor_that_waits() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (tmp, p, _, _) = fixture();
+    let bin = tmp.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let code = bin.join("code");
+    // git appends the file: `code --wait <file>`.
+    std::fs::write(&code, "#!/bin/sh\nprintf 'From the editor\\n' > \"$2\"\n").unwrap();
+    std::fs::set_permissions(&code, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let repo = with_editor(&p, &format!("{} --wait", code.display()));
+    let ctx = Context::new(&p);
+    let e = custom_command::prepare(&entry(Kind::Git, "commit --allow-empty -q"), &ctx).unwrap();
+    repo.run_custom(&e).unwrap();
+    let out = repo.run_user_command(&["log".into(), "-1".into(), "--format=%s".into()]).unwrap();
+    assert_eq!(out, "From the editor");
+    // Without its wait flag it would return before writing: refused, saying what to add.
+    let repo = with_editor(&p, &code.display().to_string());
+    let err = format!("{:#}", repo.run_custom(&e).unwrap_err());
+    assert!(err.contains("returns at once without waiting for its window") && err.contains("add --wait"), "{err}");
+}

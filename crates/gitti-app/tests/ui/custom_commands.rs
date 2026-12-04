@@ -37,6 +37,7 @@ pub fn main() {
         ("run_git_from_palette_and_menu", run_git_from_palette_and_menu),
         ("run_shell_confirmed", run_shell_confirmed),
         ("tag_menu", tag_menu),
+        ("commit_without_message", commit_without_message),
     ];
     common::run(tests, |name| {
         let dir = BASE.with(|b| b.borrow().join(name));
@@ -282,5 +283,33 @@ fn tag_menu(ui: &mut Ui) {
     ui.wait_real(3000, |ui| ui.is_idle() && ui.modal().is_some());
     if !ui.git_commands().iter().any(|c| c == "log -1 --format=%s v1.0") {
         fail!(ui, "not run with the tag: {:?}", ui.git_commands());
+    }
+}
+
+/// A custom command `git commit` without -m while the editor git would use is a terminal
+/// editor ($GIT_EDITOR=vim): gitti has no terminal, so git fails at once and the error
+/// names the editor and what to do — it never hangs.
+fn commit_without_message(ui: &mut Ui) {
+    define(ui, "Quick note", "commit --allow-empty", false, false);
+    let saved = std::env::var_os("GIT_EDITOR");
+    // SAFETY: the scenarios run one after the other on this thread; the git runner reads
+    // the environment when the command starts, inside this scenario.
+    unsafe { std::env::set_var("GIT_EDITOR", "vim") };
+    ui.step("select:0");
+    ui.step("custom:run,Quick note");
+    ui.wait_real(3000, |ui| ui.is_idle());
+    unsafe {
+        match saved {
+            Some(v) => std::env::set_var("GIT_EDITOR", v),
+            None => std::env::remove_var("GIT_EDITOR"),
+        }
+    }
+    match ui.status() {
+        Some((m, true))
+            if m.starts_with(
+                "Quick note failed (git exited with 1):\nerror: git wanted a text editor for a \
+                 message, but `vim` (from $GIT_EDITOR) runs in a terminal",
+            ) && m.contains("-m \"…\" or -F <file>") => {}
+        other => fail!(ui, "commit without -m: {other:?}"),
     }
 }
