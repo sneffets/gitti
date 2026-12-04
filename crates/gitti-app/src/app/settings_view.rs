@@ -567,42 +567,47 @@ impl GittiApp {
         )
     }
 
-    /// The Terminal row: which terminal "Open in Terminal" starts (the chooser's label),
-    /// what it runs, and a warning when it can't work here.
+    /// The Terminal row, built like the Editor row: what it does, then on lines of their
+    /// own what runs now (the command in monospace, cut off with … when long, whole in its
+    /// tooltip and the chooser) and where it comes from — `GITTI_TERMINAL`, the setting or
+    /// the automatic choice — and a warning when it can't work here. The button stays short.
     fn settings_terminal(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let det = gitti_core::terminal::cached();
         let command = self.settings.terminal_command.trim();
-        let (label, runs) = det.describe(command);
         let env = std::env::var("GITTI_TERMINAL")
             .ok()
             .filter(|t| !t.trim().is_empty());
-        let warning = match env {
-            Some(env) => Some(format!(
-                "The environment variable GITTI_TERMINAL is set (`{env}`) and overrides this \
-                 setting."
-            )),
+        let now = det.now(command, env.as_deref());
+        let mut details = vec![if now.command.is_empty() {
+            detail_text(p, now.now_line())
+        } else {
+            code_line(p, "setting:terminal-now", &format!("Runs now, {}:", now.origin), &now.command)
+        }];
+        let warning = match &env {
+            Some(env) => gitti_core::terminal::problem(env, &gitti_core::terminal::SystemHost),
             None => det.problem(command, &gitti_core::terminal::SystemHost),
         };
-        let mut rows = vec![shared_row(
+        if let Some(w) = warning {
+            details.push(env_note(p, "setting:terminal-warning", w));
+        }
+        let (title, text) = shared_text("terminal_command", "From the Repository menu.");
+        vec![setting_row_details(
             p,
-            "terminal_command",
-            &format!("From the Repository menu. {runs}."),
+            title,
+            &text,
+            details,
             div()
                 .probe("setting:terminal")
                 .child(
                     Button::new("terminal-command")
-                        .label(format!("{label}…"))
+                        .label("Change…")
                         .sm()
                         .on_click(
                             cx.listener(|this, _, w, cx| this.terminal_command_dialog(w, cx)),
                         ),
                 )
                 .into_any_element(),
-        )];
-        if let Some(w) = warning {
-            rows.push(env_note(p, "setting:terminal-warning", w));
-        }
-        rows
+        )]
     }
 
     /// The terminal chooser: the terminals found on this computer fill the command field

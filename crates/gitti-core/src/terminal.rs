@@ -325,6 +325,27 @@ pub struct Detection {
     pub auto_why: String,
 }
 
+/// What "Open in Terminal" runs now ([`Detection::now`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TerminalNow {
+    /// The command line (`{dir}` = the folder); empty: none found.
+    pub command: String,
+    /// Where it comes from, in words ("from this setting", "automatic — Ghostty (…)").
+    pub origin: String,
+}
+
+impl TerminalNow {
+    /// A line of its own: "Runs now: `kitty --directory {dir}` — from this setting.",
+    /// "Runs now: nothing — automatic — no terminal found on this computer."
+    pub fn now_line(&self) -> String {
+        if self.command.is_empty() {
+            format!("Runs now: nothing — {}.", self.origin)
+        } else {
+            format!("Runs now: `{}` — {}.", self.command, self.origin)
+        }
+    }
+}
+
 /// Where a choice came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -416,7 +437,7 @@ impl Detection {
             }),
             None => bail!(
                 "No terminal found (looked for {}). Install one, or enter the command that \
-                 opens yours in a folder — gitti: Settings ▸ Diff ▸ Terminal, gitty: palette ▸ \
+                 opens yours in a folder — gitti: Settings ▸ Editor & Tools ▸ Terminal, gitty: palette ▸ \
                  Choose Terminal… — e.g. `kitty --directory {{dir}}`.",
                 self.entries
                     .iter()
@@ -489,6 +510,39 @@ impl Detection {
                 format!("Custom ({})", self.name_of(command)),
                 format!("Custom — runs {command}"),
             ),
+        }
+    }
+
+    /// What "Open in Terminal" runs now for the setting `command` with `GITTI_TERMINAL`
+    /// `env_override` — the settings' Terminal row, on lines of its own.
+    pub fn now(&self, command: &str, env_override: Option<&str>) -> TerminalNow {
+        let command = command.trim();
+        if let Some(env) = env_override.map(str::trim).filter(|e| !e.is_empty()) {
+            return TerminalNow {
+                command: env.to_string(),
+                origin: "from $GITTI_TERMINAL, which overrides this setting".into(),
+            };
+        }
+        if !command.is_empty() {
+            let origin = match self.entry_for(command) {
+                Some(e) => format!("{}, from this setting", e.name),
+                None => "from this setting".into(),
+            };
+            return TerminalNow { command: command.to_string(), origin };
+        }
+        match self.auto_entry() {
+            Some(e) => TerminalNow {
+                command: e.command.clone(),
+                origin: if self.auto_why.is_empty() {
+                    format!("automatic — {}", e.name)
+                } else {
+                    format!("automatic — {} ({})", e.name, self.auto_why)
+                },
+            },
+            None => TerminalNow {
+                command: String::new(),
+                origin: "automatic — no terminal found on this computer".into(),
+            },
         }
     }
 
@@ -1229,7 +1283,32 @@ mod tests {
         let d = detect_with(&Fake::new(Platform::Linux));
         assert_eq!(d.auto, None);
         let e = d.choose("", None).unwrap_err().to_string();
-        assert!(e.contains("No terminal found") && e.contains("Settings ▸ Diff ▸ Terminal"), "{e}");
+        assert!(e.contains("No terminal found") && e.contains("Settings ▸ Editor & Tools ▸ Terminal"), "{e}");
+        assert_eq!(
+            d.now("", None).now_line(),
+            "Runs now: nothing — automatic — no terminal found on this computer."
+        );
+    }
+
+    /// The Terminal row's "Runs now" line: GITTI_TERMINAL, else the setting (a known one by
+    /// its name), else the automatic choice and why.
+    #[gitti_test::test]
+    fn what_runs_now_and_where_it_comes_from() {
+        let d = detect_with(&Fake::new(Platform::Linux).program("xdg-terminal-exec", "/usr/bin/xdg-terminal-exec"));
+        let auto = d.auto_entry().unwrap().clone();
+        let now = d.now("", None);
+        assert_eq!(now.command, auto.command);
+        assert!(now.origin.starts_with(&format!("automatic — {}", auto.name)), "{now:?}");
+        let now = d.now(&auto.command, None);
+        assert_eq!(now.origin, format!("{}, from this setting", auto.name));
+        let now = d.now(" myterm --cwd {dir} ", None);
+        assert_eq!(now.now_line(), "Runs now: `myterm --cwd {dir}` — from this setting.");
+        let now = d.now("myterm", Some("other-term {dir}"));
+        assert_eq!(
+            now.now_line(),
+            "Runs now: `other-term {dir}` — from $GITTI_TERMINAL, which overrides this setting."
+        );
+        assert_eq!(d.now("myterm", Some(" ")).command, "myterm");
     }
 
     #[gitti_test::test]

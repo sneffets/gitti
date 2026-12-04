@@ -2294,22 +2294,26 @@ fn clone_clipboard_note(ui: &mut Ui) {
     reset_point(ui);
 }
 
-/// Settings at the sweep points with a long editor command (a path with spaces, quoted):
-/// in every section no control squeezes its row's text (invariant 10); the Editor row's
-/// button stays short, the command is on a line of its own in the text column, cut off
-/// rather than wider than it. With the setting empty and `$EDITOR` a terminal editor
-/// (gitti passes it over), the row says so on a line of its own.
+/// Settings at the sweep points with a long editor command and a long terminal command
+/// (paths with spaces, quoted): in every section no control squeezes its row's text
+/// (invariant 10); the Editor and Terminal rows' buttons stay short, each command is on a
+/// line of its own in the text column, cut off rather than wider than it (the terminal's
+/// missing program warned about under it). With the editor setting empty and `$EDITOR` a
+/// terminal editor (gitti passes it over), the row says so on a line of its own.
 fn settings_rows_sweep(ui: &mut Ui) {
     use gitti_core::store::save_changed_settings;
     let long = r#""/Applications/My Editor.app/Contents/SharedSupport/bin/edit" "{file}:{line}""#;
-    let set = |cmd: &str| {
+    let long_term = r#""/opt/Some Terminal Emulator/bin/some-terminal" --working-directory "{dir}" --title gitti"#;
+    let set_key = |key: &str, cmd: &str| {
         save_changed_settings(
             // (Any other value before: only what differs is written.)
-            &serde_json::json!({ "editor_command": format!("{cmd}x") }),
-            &serde_json::json!({ "editor_command": cmd }),
+            &serde_json::json!({ key: format!("{cmd}x") }),
+            &serde_json::json!({ key: cmd }),
         )
     };
+    let set = |cmd: &str| set_key("editor_command", cmd);
     set(long);
+    set_key("terminal_command", long_term);
     let sections = ["appearance", "history", "diff", "editor", "git command", "git config", "keyboard"];
     for pt in points() {
         let ctx = set_point(ui, pt);
@@ -2337,9 +2341,31 @@ fn settings_rows_sweep(ui: &mut Ui) {
                 }
                 other => ui.fail(format!("{ctx}: Editor row parts missing: {:?}", other.3.map(|c| c.bounds))),
             }
+            // The Terminal row may lie below the fold: its parts as laid out.
+            match (
+                find(&p, "setting-row:Terminal"),
+                find(&p, "setting-text:Terminal"),
+                find(&p, "setting:terminal"),
+                find(&p, "setting:terminal-now-code"),
+            ) {
+                (Some(row), Some(text), Some(button), Some(code)) => {
+                    let w = |b: &Probe| f32::from(b.bounds.size.width);
+                    if w(button) > 10. * (pt.1).0 {
+                        ui.fail(format!("{ctx}: the Terminal button is {} of {} px", w(button), w(row)));
+                    }
+                    if code.bounds.top() < text.bounds.top() || w(code) > w(text) + 1.5 {
+                        ui.fail(format!("{ctx}: the terminal command {:?} not inside the text {:?}", code.bounds, text.bounds));
+                    }
+                }
+                other => ui.fail(format!("{ctx}: Terminal row parts missing: {:?}", other.3.map(|c| c.bounds))),
+            }
+            if find(&p, "setting:terminal-warning").is_none() {
+                ui.fail(format!("{ctx}: no warning that the terminal's program is missing"));
+            }
         }
         ui.step("key:escape");
     }
+    set_key("terminal_command", "");
     reset_point(ui);
     // Empty: $EDITOR = vim is passed over, said on a line of its own.
     set("");

@@ -101,7 +101,7 @@ pub fn open_terminal(dir: &Path, setting: &str) -> Result<String> {
             } else {
                 "detected"
             },
-            "Install it, or choose another terminal (gitti: Settings ▸ Diff ▸ Terminal; \
+            "Install it, or choose another terminal (gitti: Settings ▸ Editor & Tools ▸ Terminal; \
              gitty: palette ▸ Choose Terminal…).",
         ),
     };

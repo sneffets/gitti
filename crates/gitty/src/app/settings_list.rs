@@ -73,19 +73,36 @@ impl App {
         }
     }
 
-    /// A row's description, with what is gitty's own about it; the editor's adds on lines
-    /// of their own what runs now and where it comes from (its value cut off in the row).
+    /// A row's description, with what is gitty's own about it; the editor's and the
+    /// terminal's add on lines of their own what runs now and where it comes from (the
+    /// value is cut off in the row), the terminal's also why it can't start here.
     fn settings_row_text(&self, row: &Row) -> String {
         let mut text = row.text();
         let extra = match row.id {
             "spell_check" => " gitty keeps the value for gitti.",
             "editor_command" => " A terminal editor gets the terminal while it runs.",
+            "terminal_command" => " From the palette (Open in Terminal) and the worktree / submodule menus.",
             _ => "",
         };
         text.push_str(extra);
         if row.id == "editor_command" {
             text.push('\n');
             text.push_str(&gitti_core::editor::effective_now(&self.editor_command, true).description());
+        }
+        if row.id == "terminal_command" {
+            use gitti_core::terminal::{SystemHost, cached, problem};
+            let det = cached();
+            let command = self.terminal_command.trim();
+            let env = std::env::var("GITTI_TERMINAL").ok().filter(|t| !t.trim().is_empty());
+            text.push('\n');
+            text.push_str(&det.now(command, env.as_deref()).now_line());
+            let warning = match &env {
+                Some(env) => problem(env, &SystemHost),
+                None => det.problem(command, &SystemHost),
+            };
+            if let Some(w) = warning {
+                text.push_str(&format!("\n⚠ {w}"));
+            }
         }
         if row.control == Control::Stepper {
             text.push_str(" ⏎ asks for the number.");
