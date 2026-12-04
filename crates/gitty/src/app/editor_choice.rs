@@ -8,6 +8,20 @@ use gitti_core::editor::{Source, effective_now, installed_editors};
 use super::App;
 use crate::modal::{Modal, PickItem};
 
+/// The Editor Command dialog's note: the command that opens a file at a line, how it is
+/// written (one line each, `gitti_core::editor::COMMAND_HELP`, as gitti's chooser says
+/// it), what a terminal editor does here.
+fn command_note() -> String {
+    let mut lines = vec!["The command that opens a file at a line.".to_string()];
+    lines.extend(gitti_core::editor::COMMAND_HELP.iter().map(|l| format!("• {l}")));
+    lines.push(
+        "• A terminal editor gets gitty's terminal while it runs. Shared with gitti, which \
+         needs a terminal around it (ghostty -e nvim +{line} {file})."
+            .into(),
+    );
+    lines.join("\n")
+}
+
 impl App {
     /// The editor command in effect (setting, else `$VISUAL` / `$EDITOR`); empty: none
     /// (the system's default application opens files then).
@@ -74,13 +88,12 @@ impl App {
             Modal::input("Editor Command", vec![("Command", current.as_str())], |app, values| {
                 app.set_editor_command(values[0].trim().to_string())
             })
-            .with_note(
-                "The command that opens a file at a line: {file} and {line} are replaced, e.g. \
-                 subl {file}:{line} · code -g {file}:{line} · nvim +{line} {file}. Known \
-                 editors (code, subl, zed, nvim, …) also work without placeholders. Empty = \
-                 $VISUAL / $EDITOR, else the system's default app. Shared with gitti, which \
-                 needs a terminal wrapper for terminal editors (ghostty -e nvim …).",
-            ),
+            .with_note(command_note())
+            .with_live(|values, _| crate::modal::Live {
+                text: effective_now(values.first().map(|v| v.trim()).unwrap_or(""), true).description(),
+                ok_label: "Save".into(),
+                ..Default::default()
+            }),
         );
     }
 

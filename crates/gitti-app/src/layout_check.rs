@@ -579,6 +579,40 @@ pub fn check(probes: &[Probe]) -> Vec<String> {
             }
         }
     }
+
+    // 10. A settings row (`settings_view::setting_row`): its control never squeezes the
+    //     title and description — they keep at least 40 % of the row, inside it — the
+    //     control is inside the row (on the text's line or below it), not over the text,
+    //     and the Editor row's detail lines (what runs now) stay inside its text column.
+    for text in probes.iter().filter(|q| q.kind() == "setting-text") {
+        let key = &text.name["setting-text:".len()..];
+        let Some(row) = get(&format!("setting-row:{key}")) else {
+            continue;
+        };
+        let (t, r) = (text.bounds, row.bounds);
+        if f32::from(t.size.width) + TOL < 0.4 * f32::from(r.size.width) {
+            out.push(format!(
+                "setting row {key}: text squeezed to {} of {} px by its control",
+                f32::from(t.size.width),
+                f32::from(r.size.width)
+            ));
+        }
+        if !contains(&r, &t) {
+            out.push(format!("setting row {key}: text reaches outside its row"));
+        }
+        if let Some(c) = get(&format!("setting-control:{key}"))
+            && (!contains(&r, &c.bounds) || overlap(&t, &c.bounds).is_some())
+        {
+            out.push(format!("setting row {key}: control outside its row or over its text"));
+        }
+    }
+    if let Some(text) = get("setting-text:Editor") {
+        for line in probes.iter().filter(|q| q.name.starts_with("setting:editor-")) {
+            if !contains(&text.bounds, &line.bounds) {
+                out.push(format!("{} reaches outside the Editor row's text", line.name));
+            }
+        }
+    }
     out
 }
 

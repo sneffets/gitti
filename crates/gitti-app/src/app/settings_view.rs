@@ -495,27 +495,7 @@ impl GittiApp {
     /// Editor, terminal, spell checking, custom commands: programs gitti starts or uses.
     fn settings_tools(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let s = &self.settings;
-        let editor = gitti_core::editor::effective_now(&s.editor_command, false);
-        let mut rows = vec![
-            shared_row(
-                p,
-                "editor_command",
-                &format!(
-                    "From the diff's context menu or O; a terminal editor needs a terminal: \
-                     ghostty -e nvim +{{line}} {{file}}. {}",
-                    editor.description()
-                ),
-                div()
-                    .probe("setting:editor")
-                    .child(
-                        Button::new("editor-command")
-                            .label(format!("{}…", editor.label()))
-                            .sm()
-                            .on_click(cx.listener(|this, _, w, cx| this.editor_command_dialog(w, cx))),
-                    )
-                    .into_any_element(),
-            ),
-        ];
+        let mut rows = vec![self.settings_editor(p, cx)];
         rows.extend(self.settings_terminal(p, cx));
         rows.push(setting_row(
             p,
@@ -547,6 +527,44 @@ impl GittiApp {
                 .into_any_element(),
         ));
         rows
+    }
+
+    /// The Editor row: what it does, then on lines of their own what runs now (the command
+    /// in monospace, cut off with … when long, whole in its tooltip and the chooser) and
+    /// where it comes from, and an editor from the environment that was passed over. The
+    /// button stays short, so the text is never squeezed; how to write the command is in
+    /// the chooser.
+    fn settings_editor(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        use gitti_core::editor::Source;
+        let editor = gitti_core::editor::effective_now(&self.settings.editor_command, false);
+        let mut details = vec![match editor.source {
+            Source::System => detail_text(p, editor.now_line()),
+            _ => code_line(
+                p,
+                "setting:editor-now",
+                &format!("Runs now, {}:", editor.origin()),
+                &editor.command,
+            ),
+        }];
+        if let Some(note) = editor.skipped_note() {
+            details.push(env_note(p, "setting:editor-skipped", note));
+        }
+        let (title, text) = shared_text("editor_command", "From the diff's context menu or O.");
+        setting_row_details(
+            p,
+            title,
+            &text,
+            details,
+            div()
+                .probe("setting:editor")
+                .child(
+                    Button::new("editor-command")
+                        .label("Change…")
+                        .sm()
+                        .on_click(cx.listener(|this, _, w, cx| this.editor_command_dialog(w, cx))),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The Terminal row: which terminal "Open in Terminal" starts (the chooser's label),
@@ -650,13 +668,7 @@ impl GittiApp {
         use gitti_core::editor::{effective_now, installed_editors};
         let auto = effective_now("", false);
         let mut spec = super::modal::ModalSpec::new("Editor")
-            .message(
-                "Choose an editor found on this computer, or enter the command that opens a \
-                 file at a line: {file} and {line} are replaced. Empty = $VISUAL / $EDITOR as \
-                 git uses them (when they name an editor with a window), else the system's \
-                 default app. A terminal editor needs a terminal: e.g. ghostty -e nvim \
-                 +{line} {file}.",
-            )
+            .message(editor_dialog_message())
             .field("Command", self.settings.editor_command.clone())
             .ok("Save")
             .choice(auto.label(), 0, "");
@@ -1181,15 +1193,55 @@ fn window_env_note() -> Option<String> {
     })
 }
 
+/// The Editor chooser's text: what to do, how the command is written (one line each,
+/// `gitti_core::editor::COMMAND_HELP`), what a terminal editor needs here.
+fn editor_dialog_message() -> String {
+    let mut lines = vec![
+        "Choose an editor found on this computer, or enter the command that opens a file at a \
+         line."
+            .to_string(),
+    ];
+    lines.extend(gitti_core::editor::COMMAND_HELP.iter().map(|l| format!("• {l}")));
+    lines.push(
+        "• A terminal editor needs a terminal, which gitti doesn't have: put one around it, \
+         e.g. ghostty -e nvim +{line} {file}."
+            .into(),
+    );
+    lines.join("\n")
+}
+
+/// A setting: title and description on the left, its control on the right.
 pub(super) fn setting_row(p: &Palette, title: &str, description: &str, control: AnyElement) -> AnyElement {
+    setting_row_details(p, title, description, Vec::new(), control)
+}
+
+/// [`setting_row`] with lines of their own under the description (what runs now, a note).
+/// The control never squeezes the text: the text keeps at least 55 % of the row, and a
+/// control too wide for the rest goes onto a line of its own under the text (right-aligned;
+/// clipped only if it is wider than the whole row — keep controls short). Probes
+/// `setting-row:TITLE`, `setting-text:TITLE`, `setting-control:TITLE` (`layout_check` 10).
+pub(super) fn setting_row_details(
+    p: &Palette,
+    title: &str,
+    description: &str,
+    details: Vec<AnyElement>,
+    control: AnyElement,
+) -> AnyElement {
+    let key = title.replace(':', "");
     h_flex()
+        .probe(format!("setting-row:{key}"))
         .w_full()
-        .gap_4()
+        .flex_wrap()
+        .gap_x_4()
+        .gap_y_1()
         .items_center()
         .py_1()
         .child(
             v_flex()
-                .flex_1()
+                .probe(format!("setting-text:{key}"))
+                .flex_grow(1.)
+                .flex_shrink(1.)
+                .flex_basis(relative(0.55))
                 .min_w_0()
                 .gap(px(2.))
                 .child(div().text_color(p.text_strong).child(title.to_string()))
@@ -1198,9 +1250,58 @@ pub(super) fn setting_row(p: &Palette, title: &str, description: &str, control: 
                         .text_color(p.text_muted)
                         .whitespace_normal()
                         .child(crate::theme::keys_hint(description)),
-                ),
+                )
+                .children(details),
         )
-        .child(div().flex_none().child(control))
+        .child(
+            div()
+                .probe(format!("setting-control:{key}"))
+                .flex_none()
+                .ml_auto()
+                .max_w_full()
+                .overflow_hidden()
+                .child(control),
+        )
+        .into_any_element()
+}
+
+/// A detail line of a setting row in the description's colour.
+fn detail_text(p: &Palette, text: String) -> AnyElement {
+    div()
+        .text_color(p.text_muted)
+        .whitespace_normal()
+        .child(text)
+        .into_any_element()
+}
+
+/// Detail lines `label` and under it `code` in monospace on its own background, cut off
+/// with … when it doesn't fit (whole in its tooltip).
+fn code_line(p: &Palette, probe: &'static str, label: &str, code: &str) -> AnyElement {
+    use gpui_kit::component::tooltip::Tooltip;
+    let full = SharedString::from(code.to_string());
+    v_flex()
+        .probe(probe)
+        .w_full()
+        .items_start()
+        .gap(px(2.))
+        .child(div().text_color(p.text_muted).whitespace_normal().child(label.to_string()))
+        .child(
+            div()
+                .id(probe)
+                .probe(format!("{probe}-code"))
+                .min_w_0()
+                .max_w_full()
+                .truncate()
+                .px_1()
+                .rounded_sm()
+                .bg(p.bg_list)
+                .border_1()
+                .border_color(p.border)
+                .font_family(crate::theme::mono_font())
+                .text_color(p.text_strong)
+                .child(full.clone())
+                .tooltip(move |window, cx| Tooltip::new(full.clone()).build(window, cx)),
+        )
         .into_any_element()
 }
 
