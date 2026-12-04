@@ -1038,7 +1038,10 @@ impl Repo {
                 self.out(&["commit", "--no-edit", "--cleanup=strip", "--signoff"])
             }
             Some("merge") => self.out(&["commit", "--no-edit", "--cleanup=strip"]),
-            Some(cmd) => self.out(&["-c", "core.editor=true", cmd, "--continue"]),
+            Some(cmd) => {
+                let o = self.git().keeping_prepared_messages().run(&[cmd, "--continue"])?;
+                Ok(format!("{}{}", o.stdout_str(), o.stderr).trim().to_string())
+            }
             None => Ok(String::new()),
         }
     }

@@ -340,6 +340,23 @@ const PINNED_READ_CONFIG: &[&str] = &[
     "core.fsmonitor=false",
 ];
 
+/// The text editor every git call gets (`GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`) unless it
+/// sets its own ([`Git::with_env`] wins): it fails at once, saying why on stderr. git runs
+/// detached from any terminal (`setsid`), so an editor it starts — the user's `vi`, say,
+/// for a tag that `tag.gpgSign` makes annotated — would wait for input forever and the
+/// operation would never end. Both variables beat `core.editor` / `sequence.editor`;
+/// without `GIT_SEQUENCE_EDITOR` git would take `sequence.editor` before falling back to
+/// `GIT_EDITOR`, so it is set as well. git runs the value through its shell (`sh -c`,
+/// git for Windows' bundled one too) and appends the file name, which `false` ignores.
+/// The message comes from [`NO_EDITOR_VAR`] so git's own "there was a problem with the
+/// editor '…'" line stays short.
+pub const NO_EDITOR: &str = "echo \"$GITTI_NO_EDITOR\" >&2; false";
+/// The variable holding [`NO_EDITOR`]'s message ([`NO_EDITOR_MESSAGE`]).
+pub const NO_EDITOR_VAR: &str = "GITTI_NO_EDITOR";
+/// What a git call that wanted a text editor says ([`NO_EDITOR`]).
+pub const NO_EDITOR_MESSAGE: &str = "git tried to open a text editor for a message, which can't work here: \
+     git runs without a terminal. Give the message in the dialog (typed commands: with -m or -F).";
+
 /// Repository-selecting variables git itself clears when it enters another repository
 /// (`local_repo_env` in git's environment.c). Inherited from a git hook or alias gitti was
 /// started from, they would point every call at that repository instead of ours.
@@ -404,6 +421,13 @@ impl Git {
         git
     }
 
+    /// A runner whose git takes the message it prepared as it is where it would ask an
+    /// editor (`GIT_EDITOR=true`: `rebase --continue`, `am --skip`, …). Not `-c
+    /// core.editor=true`: the default [`NO_EDITOR`] in the environment beats that.
+    pub fn keeping_prepared_messages(&self) -> Git {
+        self.with_env(&[("GIT_EDITOR", "true")])
+    }
+
     /// The value environment variable `name` has for the commands this runner starts: its
     /// own environment (last one wins), else the process's.
     pub fn env_var(&self, name: &str) -> Option<String> {
@@ -458,10 +482,15 @@ impl Git {
             .env("GIT_TERMINAL_PROMPT", "0")
             // Reads must not rewrite the index (would retrigger the fs watcher).
             .env("GIT_OPTIONAL_LOCKS", "0")
-            .env("LC_ALL", locale);
+            .env("LC_ALL", locale)
+            // No editor ever: it would wait for a terminal that isn't there.
+            .env("GIT_EDITOR", NO_EDITOR)
+            .env("GIT_SEQUENCE_EDITOR", NO_EDITOR)
+            .env(NO_EDITOR_VAR, NO_EDITOR_MESSAGE);
         for var in LOCAL_REPO_ENV {
             cmd.env_remove(var);
         }
+        // After the defaults: a call's own `GIT_EDITOR` (`with_env`) wins.
         cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
         // The askpass dialog names the command that asks.
         if crate::askpass::is_configured(&self.env) {
@@ -1130,6 +1159,31 @@ fn windows_1252(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every git call gets the editor that fails at once (also for the sequence editor);
+    /// a call's own `GIT_EDITOR` wins; git itself sees it (`git var GIT_EDITOR`).
+    #[gitti_test::test]
+    fn no_editor_unless_the_call_sets_one() {
+        let env = |git: &Git| {
+            let cmd = git.command(&["commit"], "C", false, false);
+            let get = |name: &str| {
+                cmd.get_envs()
+                    .find(|(k, _)| *k == name)
+                    .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+            };
+            (get("GIT_EDITOR"), get("GIT_SEQUENCE_EDITOR"), get(NO_EDITOR_VAR))
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let git = Git::new(dir.path());
+        let none = Some(NO_EDITOR.to_string());
+        assert_eq!(env(&git), (none.clone(), none.clone(), Some(NO_EDITOR_MESSAGE.to_string())));
+        let own = git.with_env(&[("GIT_EDITOR", "my-editor")]);
+        assert_eq!(env(&own).0.as_deref(), Some("my-editor"));
+        assert_eq!(env(&git.keeping_prepared_messages()).0.as_deref(), Some("true"));
+        assert_eq!(env(&own).1, none);
+        let out = git.run(&["var", "GIT_EDITOR"]).unwrap();
+        assert_eq!(out.stdout_str().trim(), NO_EDITOR);
+    }
 
     #[gitti_test::test]
     fn a_failure_without_a_message_says_how_git_ended() {
